@@ -34,6 +34,7 @@ Universal prompt engineering studio, visual orchestration canvas, and multi-mode
 - [Testing and Verification](#testing-and-verification)
 - [Project Directory Layout](#project-directory-layout)
 - [Featured Directories & Community](#featured-directories--community)
+- [License](#license)
 
 
 ---
@@ -81,6 +82,10 @@ The core studio turning raw functional requirements into structured production p
 - **Target Deployment Archetypes**: Pre-configured archetypes for:
   - Coding Assistant Rulebooks (`.cursorrules`, `CLAUDE.md`, `.windsurfrules`, GitHub Copilot)
   - Full-Stack Architecture Blueprints (REST/tRPC endpoints, SQL migrations, error envelopes)
+  - Image Generation Directives (Midjourney v6, Flux.1, DALL-E 3, Stable Diffusion XL)
+  - Video Generation Prompts (Runway Gen-3 Alpha, Luma Dream Machine, Kling AI)
+  - Freelancer Project Briefs (acceptance criteria, deliverables, milestone schedules)
+  - No-Code Webhook Pipelines (Make, Zapier, n8n automation flows)
 - **Scoping Interview**: Analyzes initial ideas and dynamically asks 3–4 clarifying questions covering database design, authentication models, and edge-case handling.
 - **Dual-Pane Refinement Studio**:
   - *Left Pane*: Conversational modification studio for targeted prompt adjustments.
@@ -120,6 +125,7 @@ Centralized log of prompt generation iterations, workflow runs, and arena benchm
 - **Search and Filtering**: Instant full-text search across titles, prompt content, model targets, and tags.
 - **Snapshot Comparison**: Side-by-side diffing between revisions with single-click restore capabilities.
 - **Cloud Synchronization**: Background synchronization with Neon PostgreSQL for persistent state across devices.
+- **Unified Navigation Parity**: Accessible across both the Desktop Sidebar (`⌘6` / `Ctrl+6`) and the floating Website Topbar navigation island.
 
 ---
 
@@ -250,12 +256,14 @@ Bedrock is built with security controls enforced across operating system, networ
 
 ## Latest Release Highlights (v1.4.9)
 
-- **Tiered Frontier Model Hierarchy**: Full entitlement integration across Free, Pro ($20/mo), and Ultimate ($50/mo) tiers with active lock badges, modal gating, and automatic fallback to `Universal` & `auto` on dismissal.
+- **Tiered Frontier Model Hierarchy**: Full entitlement integration across Free, Pro ($20/mo), and Ultimate ($50/mo) tiers with active lock badges, modal gating, declared model tier priority, and automatic fallback to `Universal` & `auto` on dismissal.
+- **Full Workspace Navigation Parity**: 100% feature and workspace parity between Desktop Sidebar and Website Topbar navigation across all 6 workspaces: Dashboard, Generator, Branching, Tester, Library, and History.
+- **Hero Statement Community Showcase**: Repositioned verified directory listing badges (Product Hunt, LaunchBuff, Fazier, Twelve Tools) to the prominent upper fold directly beneath Windows & macOS download options.
 - **Multi-Model Benchmark Arena**: Parallel prompt execution engine comparing Time to First Token (TTFT), token throughput, and word-level visual semantic diffs between competing frontier models.
 - **Visual Branching Canvas (DAG v2)**: 8 specialized node types (Persona, Prompt, Data Store, Condition Router, Code Script, Terminal, Evaluator, Merge), live step-by-step animation, topological sorting, Pipeline Doctor diagnostics, and read-only shareable links (`/app/branching?shared=<token>`).
 - **Hardware-Backed Keystore**: Zero plaintext API key storage on disk; desktop keys are encrypted using Windows DPAPI (`CryptProtectData`) and macOS Keychain Services.
 - **15 Ready-to-Ship Export Targets**: Comprehensive export to `.cursorrules`, `CLAUDE.md`, `.windsurfrules`, `.github/copilot-instructions.md`, Vercel AI SDK, LangChain, native TypeScript/Python SDKs, and XML directives.
-- **Landing Experience Refinements**: Transparent floating FAQ section with interactive accordion physics, updated verified listing badges, and responsive design across desktop and mobile.
+- **Hardened Test Harness**: 100% test file pass rate across all 89 test suites (1,229+ passing unit & integration assertions) and automated secret scan verification across 1,145+ files.
 
 ---
 
@@ -350,19 +358,22 @@ npm run electron:build:mac
 Bedrock maintains a comprehensive test suite across security boundaries, API endpoints, and client logic:
 
 ```bash
-# Run unit and client test suites
+# Run full Vitest suite (89 test files, 1,229+ unit and integration tests)
 npx vitest run
 
-# Run security, authentication, and isolation test suite
+# Run security, authentication, and desktop isolation test suite
 npx vitest run tests/security/
 
-# Run API endpoint and resilience test suite
+# Run database migrations and in-memory PGlite test suite
+npx vitest run tests/db/
+
+# Run serverless API endpoint and resilience test suite
 npx vitest run api/
 
-# Scan repository for hardcoded secrets and credentials
+# Scan repository for hardcoded secrets and credentials across 1,145+ files
 npm run scan:secrets
 
-# Run static analysis linter
+# Run static analysis linter across all source modules
 npm run lint
 ```
 

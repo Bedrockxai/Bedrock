@@ -16,7 +16,7 @@ Universal prompt engineering studio, visual orchestration canvas, and multi-mode
   - [3. Visual Branching Canvas (DAG v2)](#3-visual-branching-canvas-dag-v2)
   - [4. Multi-Model Benchmark Arena](#4-multi-model-benchmark-arena)
   - [5. Prompt Blueprint Library](#5-prompt-blueprint-library)
-  - [6. Execution History and Trace Archive](#6-execution-history-and-trace-archive)
+  - [6. Execution History and Prompt Archive](#6-execution-history-and-prompt-archive)
 - [Universal Dynamic BYOK Model Discovery](#universal-dynamic-byok-model-discovery)
 - [Subscription Tiers & Frontier Model Entitlements](#subscription-tiers--frontier-model-entitlements)
 - [15 Production Export Targets](#15-production-export-targets)
@@ -36,107 +36,101 @@ Universal prompt engineering studio, visual orchestration canvas, and multi-mode
 - [Featured Directories & Community](#featured-directories--community)
 - [License](#license)
 
-
 ---
 
 ## Overview
 
-Bedrock is an engineering-grade workstation designed to develop, evaluate, and deploy structured system prompts and multi-model AI reasoning workflows.
+Bedrock is an engineering-grade workstation designed to synthesize, orchestrate, evaluate, and export structured system prompts and multi-model AI workflows.
 
-Modern software systems require prompt assets that are deterministic, structurally bounded, verified against diverse model architectures, and version-controlled alongside application source code. Bedrock provides the complete tooling required for this lifecycle:
+Modern AI-assisted software systems require prompt assets that are structurally bounded, grounded against hallucinations, tested across diverse model providers, and exported directly into developer toolchains. Bedrock provides the complete lifecycle:
 
-1. **Synthesize**: Convert high-level requirements into hardened, XML-bounded prompt blueprints via structured interactive scoping interviews.
-2. **Orchestrate**: Build non-linear reasoning pipelines, condition routers, context stores, and sandboxed code execution in an infinite visual DAG canvas.
-3. **Benchmark**: Evaluate prompts side-by-side across frontier providers to compare time-to-first-token (TTFT), token throughput, reasoning adherence, and semantic diffs.
-4. **Deploy**: Export prompts directly into 15 standard formats, including IDE context files (`.cursorrules`, `CLAUDE.md`, `.windsurfrules`) and framework SDK integrations (Vercel AI SDK, LangChain, OpenAI, Anthropic, Google Gen AI).
+1. **Synthesize**: Convert rough requirements into structured, anti-hallucination prompt blueprints via interactive scoping interviews across specialized deployment archetypes.
+2. **Orchestrate**: Build non-linear AI pipelines across 15 specialized node types—including conditional routers, switch branches, list loops, JSON path extractors, and sandboxed JavaScript—on a visual DAG canvas.
+3. **Benchmark**: Execute identical prompts concurrently across two models in the Arena to compare total latency, Time to First Token (TTFT), throughput (`tok/s`), and speed deltas.
+4. **Deploy**: Export prompts with detected `{{variable}}` placeholders into 15 production formats across IDE rule files (`.cursorrules`, `CLAUDE.md`, `.windsurfrules`, GitHub Copilot), framework SDKs (Vercel AI SDK, OpenAI, Anthropic, Google Gen AI, LangChain), and API payloads (cURL, JSON, Markdown).
 
 ---
 
 ## Workstation vs. Web Architecture
 
-Bedrock provides two distinct targets sharing 100% feature parity across prompt synthesis, workflows, arena benchmarking, and export capabilities:
+Bedrock ships as both a native Electron desktop workstation and a cloud-hosted web application sharing 100% workspace parity across all six core views:
 
 | Dimension | Desktop Workstation (`isDesktopApp() === true`) | Web Application (`isDesktopApp() === false`) |
 | :--- | :--- | :--- |
-| **Runtime Container** | Native Electron 43 (Windows & macOS) | Modern evergreen browsers (Chrome, Edge, Safari, Firefox) |
-| **Navigation & Layout** | Fixed left-hand Sidebar with full-height workstation views (`h-screen overflow-hidden`) | Floating glassmorphism Topbar island with scrolling page views |
-| **Keyboard Navigation** | Global desktop hotkeys `Ctrl+1` through `Ctrl+6` (`Cmd+1`–`Cmd+6`) | Standard browser keyboard navigation and tab shortcuts |
-| **Model Credentials** | 100% BYOK autonomy: user provides API keys directly; credentials never leave device | Managed server-side AI proxy routes (`/api/ai/*`) |
-| **Credential Storage** | Hardware-backed encryption via Windows DPAPI and macOS Keychain | Zero client key storage; keys reside on server runtime only |
-| **Offline Inference** | Direct loopback connection to local Ollama runtime (`http://127.0.0.1:11434`) | Cloud and API model execution |
-| **File System Access** | Direct 1-click export to local repository folders with native dialog confirmation | Browser file downloads (`.zip`, `.md`, `.rules`) |
-| **Billing & Quota** | 100% free to use: zero token limits, no plan gating, and no subscription concepts | Tiered service: Free tier quota, Pro ($20/mo), and Ultimate ($50/mo) |
+| **Runtime Container** | Native Electron 43 (Windows & macOS) | Modern evergreen browsers (React 19 + Vite 8) |
+| **Navigation & Layout** | Fixed left-hand `Sidebar` with full-height workstation views (`h-screen overflow-hidden`) | Floating glassmorphism `Topbar` island with scrolling page views |
+| **Keyboard Navigation** | Global hotkeys `Ctrl+1`–`Ctrl+6` (`Cmd+1`–`Cmd+6` on macOS) | Standard browser navigation and tab shortcuts |
+| **Model Credentials** | 100% BYOK autonomy: user keys execute directly against upstream provider endpoints | Managed server-side AI proxy routes (`/api/ai/*`) |
+| **Credential Storage** | OS-backed encryption via Electron `safeStorage` (Windows DPAPI & macOS Keychain in `userData/secure-store.json`) | Zero client API key storage; provider keys live in serverless runtime env only |
+| **Local Inference** | Optional local Ollama runtime (`http://localhost:11434`) configurable in Settings | Cloud-routed serverless inference |
+| **File System Access** | Native OS Save Dialog & folder export with persisted approval | Browser file downloads (`.cursorrules`, `.md`, `.ts`, `.py`, `.json`, `.sh`) |
+| **Billing & Quota** | 100% free to use: zero token limits, zero DAG node caps, and zero plan gating | Free tier + 30-day access passes (`Pro` at `$20` / `₹1,700`, `Ultimate` at `$50` / `₹4,250`, no auto-renew) |
 
 ---
 
 ## Core Workspaces
 
 ### 1. Telemetry Dashboard
-The operational control room for throughput monitoring and health observability.
-- **KPI Metrics**: Real-time tracking of total prompt compilations, input/output token usage, average latency, and 99.9% availability status.
-- **Network Topology Visualizer**: Live interactive node graph displaying routing connectivity and circuit status across LLM providers.
-- **Activity Calendar**: 52-week contribution heatmap charting prompt iteration frequency throughout the year.
-  
+The operational control room for execution observability and quota tracking.
+- **KPI Metrics**: Real-time tracking of total runs, token usage, p99 and average response latency, success rate (`%`), and active models (aggregated in Neon PostgreSQL via `trace_totals()`).
+- **Live Pipeline Architecture**: Interactive 2D model dispatch topology graph (`NetworkTopology2D`) and Usage Breakdown toggle backed strictly by real user execution traces.
+- **Recent Runs Log & Quick Actions**: Filterable execution log (`All Traces`, `Healthy (OK)`, `Errors`) with one-click CSV export, quick-jump workspace cards, and a 5-hour session quota tracker on Web Free accounts.
+
 ### 2. Prompt Generator and Refinement Studio
-The core studio turning raw functional requirements into structured production prompts.
-- **Target Deployment Archetypes**: Pre-configured archetypes for:
-  - Coding Assistant Rulebooks (`.cursorrules`, `CLAUDE.md`, `.windsurfrules`, GitHub Copilot)
-  - Full-Stack Architecture Blueprints (REST/tRPC endpoints, SQL migrations, error envelopes)
-  - Image Generation Directives (Midjourney v6, Flux.1, DALL-E 3, Stable Diffusion XL)
-  - Video Generation Prompts (Runway Gen-3 Alpha, Luma Dream Machine, Kling AI)
-  - Freelancer Project Briefs (acceptance criteria, deliverables, milestone schedules)
-  - No-Code Webhook Pipelines (Make, Zapier, n8n automation flows)
-- **Scoping Interview**: Analyzes initial ideas and dynamically asks 3–4 clarifying questions covering database design, authentication models, and edge-case handling.
-- **Dual-Pane Refinement Studio**:
-  - *Left Pane*: Conversational modification studio for targeted prompt adjustments.
-  - *Right Pane*: Structured editor with section folding, line numbering, and copy controls.
+The multi-stage synthesis studio converting raw concepts into structured production blueprints.
+- **Target Deployment Archetypes**: Pre-configured synthesis profiles for:
+  - **Coding Agent (`DEV`)**: Multi-ecosystem rulebooks (`.cursorrules`, `CLAUDE.md`, `.windsurfrules`, GitHub Copilot) and architecture specifications
+  - **Image Generation (`IMG`)**: Prompts tuned for Midjourney v6.1, FLUX.1, DALL-E 3, and Stable Diffusion XL
+  - **Video Generation (`VIDEO`)**: Shot choreography, timestamps, and Continuity Bible blocks for Runway Gen-3, Luma Dream Machine, and Kling AI
+  - **Freelancer Brief (`BRIEF`)**: Executive Scope of Work (SOW), deliverables, milestones, IP, and payment governance
+  - **Hackathon Pitch (`PITCH`)**: Demo scripts, five-slide deck outlines, sprint plans, and judging rubric alignment
+  - **No-Code (`NOCODE`)**: Visual database schemas, Airtable/Bubble relations, and Make/Zapier/n8n webhook flows
+  - *(Also includes `Technical & Long-Form Writing` profile support for engineering essays and whitepapers)*
+- **Scoping Interview**: Analyzes initial ideas (up to 4,000 characters) and asks 3–4 dynamic clarifying questions (`single_select`, `multi_select`, `free_text`) with cross-model schema normalization.
+- **Dual-Pane Refinement Studio**: Resizable split-pane conversational refinement chat (with pane swap toggle) paired with a live Markdown blueprint viewer, collapsible web history drawer, and 15-target `ExportModal`.
 
 ### 3. Visual Branching Canvas (DAG v2)
-Graph-based visual pipeline orchestration powered by `@xyflow/react`.
-- **Specialized Node Architecture**:
-  1. `Persona Node`: Enforces immutable role identity and system behavior boundaries.
-  2. `Prompt Node`: Ingests dynamic inputs, variables, and task directives.
-  3. `Data Store Node`: Supplies contextual documents, API schemas, and JSON payloads.
-  4. `Condition Router Node`: Directs execution branches based on regex patterns or classifications.
-  5. `Code Script Node`: Runs isolated JavaScript in a sandboxed execution context with a 5-second watchdog timer.
-  6. `Terminal Node`: Captures and formats final synthesized outputs.
-  7. `Evaluator Node`: Tests outputs against rubric assertions.
-  8. `Merge Node`: Unifies parallel execution branches into a consolidated payload.
-- **Execution Engine**: Topological DAG sorting, real-time node animation, single-step execution mode, Rule Builder, Pipeline Doctor (automated cyclic loop, disconnected input, and orphan terminal diagnostic checks), version history snapshots, and read-only shareable links (`/app/branching?shared=<token>`).
-- **Tiered Canvas Capacities**: Free tier (up to 5 nodes), Pro (up to 10 nodes), Ultimate (up to 20 nodes), and Desktop Workstation (unlimited nodes with zero restrictions).
+Graph-based AI workflow orchestration powered by `@xyflow/react` and a deterministic topological execution engine.
+- **15 Specialized Node Types** organized across 5 palette groups:
+  - **Start**: `Persona` (system role boundaries), `Data` (pasted text or JSON), `Ask Me` (interactive runtime input prompt)
+  - **Think (AI)**: `Prompt` (LLM generation node with optional JSON mode), `Quality Judge` (0–100 rubric grading and critique)
+  - **Decide**: `If / Else` (24 condition operators with `all`/`any` rule builder), `Switch` (multi-case rule router with `default` fallback)
+  - **Lists & Data**: `For Each` (iterate list items in template or AI mode), `List Tools` (10 array ops: split, filter, sort, take, unique, count, join, pluck, reverse), `Pick from JSON` (JSONPath extraction), `Variable` (`{{vars.name}}` storage), `Merge` (concat, bullets, JSON, or AI synthesis), `Script` (sandboxed JavaScript runner)
+  - **Finish**: `Output` (Markdown/Text/JSON result terminal), `Sticky Note` (canvas annotation excluded from plan node limits)
+- **Execution Engine & AI Copilot**:
+  - `Run All` with live node pulse animation, Step-by-Step mode, single-node execution, and Run-From-Here controls.
+  - **Pipeline Doctor**: Automated graph diagnostics catching cycles, disconnected inputs, invalid JSON paths, ReDoS-unsafe regex patterns, and estimated AI call budgets.
+  - **AI Workflow Assistant**: `Build it for me` (natural language to sanitized DAG generation) and `Explain` (step-by-step plain-English workflow summary).
+- **Templates, Missions, Versioning & Sharing**: Includes 10+ Recipe & Starter templates, 6 Guided Missions, Undo/Redo history, Auto-Arrange, `.bedrock-workflow.json` export, Cloud Version History (up to 20 snapshots per workflow), Run Telemetry & Streaks, and read-only shareable links (`/app/branching?shared=<token>`).
+- **Tiered Canvas Capacities**: Web Free (5 nodes), Pro (10 nodes), Ultimate (20 nodes), and Desktop Workstation (unlimited nodes; Sticky Notes never count toward limits).
 
 ### 4. Multi-Model Benchmark Arena
-Comparative evaluation engine executing identical prompts across frontier LLMs in parallel.
-- **Concurrent Dispatch**: Simultaneous execution across two competing models or local Ollama instances.
-- **Telemetry Analysis**:
-  - Time to First Token (TTFT) responsiveness measurement.
-  - Token generation throughput rates.
-  - Comparative token utilization efficiency.
-- **Side-by-Side Visual Diff**: Color-coded word-level diff viewer highlighting syntax deviations, structural compliance, reasoning density, and formatting variance in real time.
+Comparative evaluation workbench executing identical prompts across two models concurrently.
+- **Concurrent Duel Dispatch**: Runs Side A and Side B simultaneously with live token streaming, shared optional system directives, and quick benchmark presets (`Code Refactor`, `Security Guardrails`, `API Contract`, `System Persona`).
+- **Real-Time Telemetry & Speed Winner**: Measures total response latency (`ms`), Time to First Token (`TTFT`), generation throughput (`tok/s`), total token count, and displays a speed delta trophy badge (`+Nms faster`).
 
 ### 5. Prompt Blueprint Library
-Curated collection of 50+ battle-tested prompt blueprints covering software engineering, architecture, database design, and cloud security.
-- **Tactile Card Interface**: Interactive blueprint cards featuring hover-tilt effects and smooth selection physics.
-- **Categorization**: Multi-criteria taxonomy filtering across Frontend, Backend, DevOps, Data, Security, and Product domains.
-- **1-Click Forking**: Instant cloning into the Refinement Studio or Branching Canvas.
+Curated and customizable prompt repository with dual browsing views.
+- **16 Verified Built-In Blueprints**: Ships with 16 LLM-tested engineering blueprints across security audits, DDD TypeScript, PostgreSQL tuning, zero-downtime migrations, prompt injection defense, and DevOps—plus custom blueprint creation, editing, duplication, and deletion (Free: 5 custom slots; Pro: 100; Ultimate/Desktop: Unlimited).
+- **Grid & Interactive Physics Deck**: Toggle between a responsive Grid view and a draggable Physics Deck supporting `Ctrl + Scroll` zoom from `5%` to `300%`.
+- **10 Domain Categories & Instant Export**: Filter across `Coding`, `Architecture`, `Security`, `Database`, `System`, `Agentic`, `DevOps`, `Writing`, `Marketing`, and `Utility`, inspect estimated token counts, copy templates, or export into any of the 15 targets.
 
-### 6. Execution History and Trace Archive
-Centralized log of prompt generation iterations, workflow runs, and arena benchmark traces.
-- **Search and Filtering**: Instant full-text search across titles, prompt content, model targets, and tags.
-- **Snapshot Comparison**: Side-by-side diffing between revisions with single-click restore capabilities.
-- **Cloud Synchronization**: Background synchronization with Neon PostgreSQL for persistent state across devices.
-- **Unified Navigation Parity**: Accessible across both the Desktop Sidebar (`⌘6` / `Ctrl+6`) and the floating Website Topbar navigation island.
+### 6. Execution History and Prompt Archive
+Centralized archive of generated prompt blueprints, requirements, and in-progress scoping drafts.
+- **Master-Detail Split Pane**: Search across titles, requirements, and generated prompts; filter by deployment archetype or pinned status; pin important prompts; and inspect full requirements alongside synthesized outputs.
+- **Cross-Workspace Handoff & Export**: Reopen any entry directly in **Generator**, **Result & Refine**, or **Arena (Prompt Tester)**, export individual blueprints via the 15-target exporter, or download the full archive as JSON.
+- **Cloud Synchronization & Navigation Parity**: Background synchronization with Neon PostgreSQL and unified access via both the Desktop Sidebar (`Ctrl+6` / `⌘6`) and Website Topbar.
 
 ---
 
 ## Universal Dynamic BYOK Model Discovery
 
-Bedrock v1.4.9 operates without hardcoded model lists. In Desktop Workstation mode, supplying API keys dynamically interrogates live provider endpoints:
+In Desktop Workstation mode (`isDesktopApp() === true`), supplying provider API keys dynamically queries live upstream endpoints without hardcoded model ceilings:
 
 - **Google Gemini**: Direct query against `/v1beta/models` using `x-goog-api-key` header authentication.
-- **Groq**: Queries current low-latency LPUs including Llama 3.3, Mixtral, and DeepSeek-R1 Distill.
-- **OpenRouter**: Comprehensive querying of hundreds of frontier models and open-weight checkpoints.
-- **Anthropic, OpenAI, Mistral, xAI, Perplexity**: Native discovery and parameter validation.
+- **Groq**: Queries active LPU endpoints (`/openai/v1/models`), including `openai/gpt-oss-120b`, `openai/gpt-oss-20b`, and `qwen/qwen3.8-27b`.
+- **OpenRouter**: Comprehensive querying of `/api/v1/models` across frontier and open-weight checkpoints.
+- **Anthropic, OpenAI, Mistral, xAI, DeepSeek, Cohere**: Native model discovery and parameter validation directly against each provider's API.
 
 All discovered models dispatch directly to their native upstream provider endpoints with zero parameter translation or silent model substitution.
 
@@ -144,45 +138,43 @@ All discovered models dispatch directly to their native upstream provider endpoi
 
 ## Subscription Tiers & Frontier Model Entitlements
 
-Bedrock provides dual operational modes tailored for individual engineers and teams:
+Bedrock offers unrestricted local BYOK autonomy on Desktop and 30-day cloud access passes on Web (no auto-renew):
 
 | Tier | Price | Model Access | DAG Nodes | Quota & Limits | Primary Target |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Desktop Workstation** | **$0.00** | 100% unrestricted BYOK across all providers & local Ollama | Unlimited | Zero rate limits, zero telemetry gates | Engineers seeking full privacy, local inference, and hardware-encrypted credentials |
-| **Web Free** | **$0.00** | Universal Auto-Router, Gemini 3.5 Flash Lite, Groq GPT-OSS 120B/20B, Gemma 4 26B, OpenRouter Free | Up to 5 nodes | 10 syntheses / 5h window | Fast experimentation and prompt generation without providing API keys |
-| **Web Pro** | **$20/mo** (`₹1,700/mo`) | Claude Sonnet 5.5, Claude 3.7 Sonnet, Claude 3.5 Sonnet, Claude 3.5 Haiku, GPT-6.1 Sol, GPT-6 Luna, DeepSeek R1, Grok 4.7, o3-mini, Gemini 2.5 Pro | Up to 10 nodes | Unlimited daily prompts, high-concurrency queue | Full-stack developers building agentic workflows and coding assistants |
-| **Web Ultimate** | **$50/mo** (`₹4,250/mo`) | Claude Opus 5.5, GPT-6 Astra, OpenAI o1, Gemini 4 Argon (1M+ Context), Llama 3.1 405B, Sonar Reasoning Pro | Up to 20 nodes | Unlimited prompts, VIP priority execution queue | Software architects and teams evaluating frontier reasoning and large-scale DAG pipelines |
+| **Desktop Workstation** | **$0.00** | 100% unrestricted BYOK across all providers & optional local Ollama | Unlimited | Zero rate limits, zero telemetry gates, unlimited library slots | Engineers seeking full privacy, local keys, and native OS integration |
+| **Web Free** | **$0.00** | Universal Auto-Router, Gemini 3.5 Flash Lite / Flash-Lite Latest, Gemma 4 26B, Groq GPT-OSS 120B/20B, Qwen 3.8 27B, OpenRouter Free, Nvidia Nemotron Free | Up to 5 nodes | 10 generations / 5h session (50/week), 5 custom library slots | Fast experimentation and prompt synthesis without providing API keys |
+| **Web Pro** | **$20** (`₹1,700`) / 30 days | Claude Sonnet 5.5, Haiku 5.5, 3.7 Sonnet, 3.5 Sonnet/Haiku, GPT-6.1 Sol, GPT-6 Luna, GPT-5.6 Luna, GPT-4o / 4o Mini, o3-mini, DeepSeek R1 / V3, Grok 4.7 / 3, Gemini 2.5 Pro / 3.6 Flash, Mistral Large / Codestral, Llama 3.3 70B | Up to 10 nodes | Unlimited daily prompts, 100 custom library slots, priority queue | Full-stack developers building agentic workflows and coding assistants |
+| **Web Ultimate** | **$50** (`₹4,250`) / 30 days | Everything in Pro plus Claude Opus 5.5, GPT-6 Astra, OpenAI o1, Gemini 4 Argon (1M+ Context), Llama 3.1 405B Instruct, Perplexity Sonar Reasoning Pro, Cohere Command R+, Microsoft Copilot Pro | Up to 20 nodes | Unlimited prompts & library slots, automated rubric evals, VIP queue | Architects and teams evaluating frontier reasoning and complex DAGs |
 
-### Gating and Fallback Protocol
-- **Strict Entitlement Enforcement**: When browsing models on the web app, restricted models and providers display visual Lock indicators (`🔒 PRO` or `🔒 ULTIMATE`).
-- **Modal Dismissal Safety Invariant**: Attempting to select an unentitled model opens the `UpgradeModal`. Dismissing the modal (via close button **`×`**, backdrop click, or Escape) automatically falls back to:
-  - **Provider**: `Universal`
-  - **Model**: `Auto-select Best Model` (`auto`)
-- **Web Runtime Guard**: A reactive safety hook actively scans selected model states; if an unentitled model ID is detected on a free plan, it instantaneously auto-selects back to `Universal` and `auto`.
+### Billing & Gating Protocol
+- **Razorpay Standard Checkout (USD & INR)**: Supports international cards (`$20` / `$50`) and Indian UPI, Cards, and NetBanking (`₹1,700` / `₹4,250`) as 30-day non-renewing passes (extending active passes by +30 days when renewed early). Pricing is enforced strictly on the server with atomic HMAC-SHA256 verification, `order.paid` / `payment.captured` webhook reconciliation, Resend email receipts, and live invoice history (`/app/billing`).
+- **Strict Entitlement Enforcement**: On the web app, gated models and providers display visual lock indicators (`🔒 PRO` or `🔒 ULTIMATE`).
+- **Modal Dismissal Safety Invariant**: Attempting to select a gated model opens `UpgradeModal`. Dismissing it (via **`×`**, backdrop click, or `Escape`) automatically resets the selection to **Provider**: `Universal` and **Model**: `Auto-select Best Model` (`auto`).
 
 ---
 
 ## 15 Production Export Targets
 
-Bedrock transforms prompts into deployment-ready artifacts across development stacks:
+Bedrock compiles synthesized prompts (with automatic `{{variable}}` detection) into 15 ready-to-use files across 3 categories:
 
-| Category | Target / Format | Description |
-| :--- | :--- | :--- |
-| **IDE Rulebooks** | `.cursorrules` | Project-level rule definition for Cursor AI |
-| | `CLAUDE.md` | Context and instruction file for Claude Code |
-| | `.windsurfrules` | Configuration file for Windsurf IDE |
-| | `.github/copilot-instructions.md` | Repository-level instructions for GitHub Copilot |
-| | `system.prompt` | Standard plain-text system prompt file |
-| **Framework SDKs** | Vercel AI SDK | Route handler implementation (`streamText`) |
-| | OpenAI SDK (TypeScript) | Typed client configuration for TypeScript |
-| | OpenAI SDK (Python) | Async client configuration for Python |
-| | Anthropic SDK (TypeScript) | Native Anthropic SDK client configuration |
-| | Anthropic SDK (Python) | Async Python Anthropic configuration |
-| | Google Gen AI (TypeScript) | `@google/genai` client setup |
-| | Google Gen AI (Python) | `google-generativeai` package setup |
-| | LangChain (Python) | `ChatPromptTemplate` pipeline definition |
-| **Structured Formats** | JSON Schema | Validated JSON Schema representation with strict constraints |
-| | Raw XML Directives | Clean XML block boundary tags (`<system>`, `<context>`, `<rules>`) |
+| Category | Target / Format | Output Filename | Description |
+| :--- | :--- | :--- | :--- |
+| **IDE & Agent Rules** | Cursor Rules | `.cursorrules` | System rules and boundaries for Cursor IDE and Composer |
+| | Claude Code CLI | `CLAUDE.md` | Project memory and instructions file for Claude Code (`claude`) |
+| | Windsurf Rules | `.windsurfrules` | Workspace rule specifications for Windsurf Cascade |
+| | GitHub Copilot | `copilot-instructions.md` | Repository instructions for `.github/copilot-instructions.md` |
+| **AI SDKs** | Vercel AI SDK | `route.ts` | Streaming Next.js/Node.js route handler using `streamText()` |
+| | OpenAI SDK (Python) | `openai_agent.py` | Official Python `OpenAI` chat completions client |
+| | OpenAI SDK (TypeScript) | `openai-agent.ts` | Typed TypeScript/Node.js `OpenAI` completions handler |
+| | Anthropic SDK (Python) | `claude_agent.py` | Official Python `anthropic.Anthropic` messages client |
+| | Anthropic SDK (TypeScript) | `claude-agent.ts` | Typed `@anthropic-ai/sdk` TypeScript messages client |
+| | Google Gen AI (Python) | `gemini_agent.py` | `google-genai` Python client with `GenerateContentConfig` |
+| | Google Gen AI (TypeScript) | `gemini-agent.ts` | `@google/genai` TypeScript client with `systemInstruction` |
+| | LangChain (Python) | `langchain_chain.py` | Runnable LCEL pipeline using `ChatPromptTemplate` |
+| **API & Payloads** | cURL Command | `curl-request.sh` | Direct HTTP POST shell request with JSON payload |
+| | Raw JSON Payload | `payload.json` | Standard OpenAI-compatible JSON `messages` payload |
+| | Raw Markdown (.md) | `system-prompt.md` | Formatted Markdown prompt with YAML frontmatter metadata |
 
 ---
 
@@ -191,106 +183,101 @@ Bedrock transforms prompts into deployment-ready artifacts across development st
 ```mermaid
 flowchart TD
     subgraph Client ["Client Presentation Layer"]
-        Desktop["Desktop Workstation (Electron 43)\n- Sidebar navigation (Cmd+1 - Cmd+6)\n- Hardware DPAPI / Keychain Keystore\n- Direct BYOK Model Execution"]
-        Web["Web Application (React 19)\n- Floating Topbar navigation\n- Clerk Authentication\n- Serverless AI Proxy Gateway"]
+        Desktop["Desktop Workstation (Electron 43)\n- Sidebar navigation (Ctrl/Cmd+1 to 6)\n- OS safeStorage (DPAPI / Keychain)\n- Direct BYOK Model Execution"]
+        Web["Web Application (React 19 + Vite 8)\n- Floating Topbar navigation\n- Clerk Authentication + Enforced CSP\n- Razorpay Checkout & Serverless Proxy"]
     end
 
-    subgraph Gateway ["Serverless Gateway (Vercel)"]
-        WAF["Security Filter & Rate Limiter\n(Upstash Redis, IPv6 /64 tracking)"]
-        Auth["Auth Verifier\n(RS256 JWT, Azp Check, Issuer Allowlist)"]
-        Router["Resilient AI Router\n(15s DB Timeout, 50s Request Deadline, Failover Chains)"]
+    subgraph Gateway ["Serverless Gateway (Vercel - 12 Functions)"]
+        WAF["Rate Limiter & Origin Guard\n(Upstash Redis, IPv6 /64, Fail-Closed 503)"]
+        Auth["Auth & CSRF Verifier\n(RS256 Clerk JWT, Azp Check, Ticket Auth)"]
+        Router["Resilient AI Router\n(15s DB Timeout, 50s Arrival Deadline, Key Pool Failover)"]
     end
 
     subgraph Data ["Data & Telemetry"]
-        Neon[("Neon PostgreSQL\n- Advisory-locked quota checks\n- Automated retention purge\n- 0001-0021 migrations")]
-        Redis[("Upstash Redis\n- Rate limiting fallback\n- Circuit breaker tracking")]
+        Neon[("Neon PostgreSQL\n- Advisory-locked quota & 0001-0021 migrations\n- Branching v2 versions, runs & shares\n- Least-privilege bedrock_app column grants")]
+        Redis[("Upstash Redis\n- Distributed rate limiting\n- Circuit breaker state")]
     end
 
     subgraph Providers ["AI Providers"]
-        P_Google["Google Gemini"]
-        P_Groq["Groq LPUs"]
-        P_OpenRouter["OpenRouter Frontier Models"]
-        P_Direct["OpenAI / Anthropic / xAI / Perplexity"]
-        P_Local["Local Ollama (127.0.0.1:11434)"]
+        P_Google["Google Gemini (2.5 Flash / Flash Lite)"]
+        P_Groq["Groq LPUs (GPT-OSS 120B / 20B)"]
+        P_OpenRouter["OpenRouter (GPT-4o Mini / Frontier)"]
+        P_Direct["Direct BYOK (Anthropic / OpenAI / Mistral / xAI / DeepSeek / Perplexity / Cohere)"]
+        P_Local["Local Ollama (Optional Desktop)"]
     end
 
     Desktop -- "Direct BYOK Inference" --> Providers
-    Desktop -- "Local Offline" --> P_Local
-    Desktop -- "Sync Workspaces" --> Gateway
+    Desktop -- "Optional Local" --> P_Local
+    Desktop -- "Sync & Ticket Auth" --> Gateway
 
     Web -- "Authenticated Requests" --> Gateway
     Gateway --> WAF --> Auth --> Router
     Router <--> Redis
     Router <--> Neon
-    Router -- "Managed Inference" --> Providers
+    Router -- "Managed Failover Inference" --> Providers
 ```
 
 ---
 
 ## Security and Resilience Architecture
 
-Bedrock is built with security controls enforced across operating system, network, and database layers:
+Bedrock enforces defense-in-depth controls across OS, browser, serverless gateway, and database layers:
 
-1. **Hardware-Backed Credential Encryption**:
-   - Desktop API keys are encrypted at rest via Windows DPAPI (`CryptProtectData`) on Windows and Keychain Services on macOS.
-   - Keys are never written to disk unencrypted, never stored in browser storage, and never sent to Bedrock servers.
-2. **Database Timeout Resilience**:
-   - Neon PostgreSQL queries enforce a strict 15-second timeout (`DB_QUERY_TIMEOUT_MS`) with automatic abort signals.
-   - Database connection stalls trigger a clean `503 DATABASE_TIMEOUT` with a `Retry-After: 5` header, avoiding 504 gateway timeouts.
-3. **Request Arrival AI Deadlines**:
-   - The 50-second serverless execution deadline is calculated from initial HTTP request arrival, ensuring authentication and database cold-starts do not exceed Vercel's 60-second limit.
-4. **Asynchronous Telemetry Logging**:
-   - Execution traces and usage metrics are recorded post-response via `@vercel/functions` `waitUntil`, removing database write latency from user responses.
-5. **Sandboxed Code Execution**:
-   - Branching Canvas Code Nodes run inside an isolated virtual iframe sandbox with strict Origin isolation and a 5,000ms watchdog timer.
-6. **Input Boundary Enforcement**:
-   - User inputs are wrapped within explicit XML delimiter blocks.
-   - Inputs are scanned for zero-width Unicode characters (`\u200B`–`\u200D`, `\uFEFF`) and prompt injection patterns.
-7. **Identity Verification & Session Safety**:
-   - RSA-SHA256 (`RS256`) cryptographic signature verification for Clerk JWT tokens.
-   - Strict `azp` validation against configured origin allowlists.
-8. **Automated Secret Leak Scanning**:
-   - Pre-commit and CI secret scanning inspecting 18+ high-entropy credential patterns across the repository.
+1. **Hardware-Backed Desktop Keystore & Electron Hardening**:
+   - Desktop API keys are encrypted via Electron `safeStorage` (Windows DPAPI `CryptProtectData` and macOS Keychain Services) in `userData/secure-store.json`.
+   - Electron fuses disable `runAsNode`, `NODE_OPTIONS`, and `--inspect` flags while enforcing cookie encryption, ASAR integrity validation, strict `127.0.0.1` loopback binding, exact auth-host popups, and `contextIsolation` + `sandbox: true`.
+2. **Enforced Content Security Policy (CSP) & Header Hardening**:
+   - Production web responses enforce strict `Content-Security-Policy` (no `'unsafe-eval'` on app routes), `Strict-Transport-Security`, `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, and automated CSP violation reporting (`/api/csp-report`).
+3. **Sandboxed Code Execution & Static ReDoS Protection**:
+   - Branching Canvas Script nodes execute inside an isolated `<iframe sandbox="allow-scripts">` with Web Worker isolation (`worker-src blob:`), an opaque origin (zero access to `localStorage`, cookies, tokens, or desktop bridges), and a **3,000ms watchdog timer**.
+   - Conditional regex rules run through a static ReDoS analyzer (`safeRegex.ts`) before execution, and imported/AI-generated DAG graphs pass through strict prototype-stripping sanitization (`importGuard.ts`).
+4. **Database Timeout & Least-Privilege Isolation**:
+   - Neon HTTP queries enforce a 15-second abort timeout (`DB_QUERY_TIMEOUT_MS`), returning clean `503 DATABASE_TIMEOUT` responses with `Retry-After: 5`.
+   - Migrations `0001`–`0021` implement advisory-locked race-proof quotas (`reserve_quota()`), row immutability triggers, GDPR account erasure (`delete_user_data()` preserving anonymized payment records), and column-level `bedrock_app` grants hiding `password_hash`.
+5. **Request Arrival Deadlines & Stream Sanitization**:
+   - Serverless AI routes compute a 50-second budget from initial HTTP request arrival (staying safely under Vercel's 60-second `maxDuration`), strip `<think>...</think>` blocks from live streams, rotate pooled provider keys on `429`/`5xx`, and log traces post-response via `@vercel/functions` `waitUntil`.
+6. **Identity Verification, Billing Integrity & Secret Scanning**:
+   - Clerk `RS256` JWT verification with issuer allowlisting, `azp` origin verification, single-use desktop sign-in tickets, and CSRF origin checks on cookie-authenticated writes.
+   - Vite client leak guard (`viteEnvGuard.ts`), `npm run scan:secrets` across 1,145+ repository files and compiled bundles, plus blocking **Gitleaks v8.18.4** full-history secret scans and `npm audit --audit-level=high` in GitHub Actions CI.
 
 ---
 
 ## Latest Release Highlights (v1.4.9)
 
-- **Tiered Frontier Model Hierarchy**: Full entitlement integration across Free, Pro ($20/mo), and Ultimate ($50/mo) tiers with active lock badges, modal gating, declared model tier priority, and automatic fallback to `Universal` & `auto` on dismissal.
-- **Full Workspace Navigation Parity**: 100% feature and workspace parity between Desktop Sidebar and Website Topbar navigation across all 6 workspaces: Dashboard, Generator, Branching, Tester, Library, and History.
-- **Hero Statement Community Showcase**: Repositioned verified directory listing badges (Product Hunt, LaunchBuff, Fazier, Twelve Tools) to the prominent upper fold directly beneath Windows & macOS download options.
-- **Multi-Model Benchmark Arena**: Parallel prompt execution engine comparing Time to First Token (TTFT), token throughput, and word-level visual semantic diffs between competing frontier models.
-- **Visual Branching Canvas (DAG v2)**: 8 specialized node types (Persona, Prompt, Data Store, Condition Router, Code Script, Terminal, Evaluator, Merge), live step-by-step animation, topological sorting, Pipeline Doctor diagnostics, and read-only shareable links (`/app/branching?shared=<token>`).
-- **Hardware-Backed Keystore**: Zero plaintext API key storage on disk; desktop keys are encrypted using Windows DPAPI (`CryptProtectData`) and macOS Keychain Services.
-- **15 Ready-to-Ship Export Targets**: Comprehensive export to `.cursorrules`, `CLAUDE.md`, `.windsurfrules`, `.github/copilot-instructions.md`, Vercel AI SDK, LangChain, native TypeScript/Python SDKs, and XML directives.
-- **Hardened Test Harness**: 100% test file pass rate across all 89 test suites (1,229+ passing unit & integration assertions) and automated secret scan verification across 1,145+ files.
+- **Visual Branching Canvas (DAG v2)**: Expanded from 8 to **15 specialized node types** (`Switch`, `For Each`, `List Tools`, `Pick from JSON`, `Variable`, `Ask Me`, `Sticky Note` + all 8 core nodes), `Build it for me` & `Explain` AI tools, Pipeline Doctor diagnostics, 10+ recipes, 6 Guided Missions, Cloud Version History (20 snapshots), Run Streaks, and read-only share links (`/app/branching?shared=<token>`).
+- **30-Day Cloud Passes & Razorpay Live Billing**: Server-authoritative USD (`$20` / `$50`) and INR (`₹1,700` / `₹4,250`) 30-day access passes with atomic HMAC-SHA256 verification, webhook reconciliation, Resend invoice emails, and live payment history.
+- **Tiered Frontier Model Hierarchy**: Full entitlement enforcement across Free, Pro, and Ultimate tiers with lock badges, declared model tier priority, and automatic fallback to `Universal` & `auto` on modal dismissal.
+- **Full Workspace Navigation Parity**: 100% parity between Desktop Sidebar (`Ctrl/Cmd+1`–`6`) and Website Topbar across Dashboard, Generator, Branching, Tester, Library, and History.
+- **Hardened Production Resilience**: Enforced CSP, Electron security fuses, 15s Neon query timeouts, arrival-based 50s AI budgets, multi-key provider pool failover, and 21 applied PostgreSQL migrations.
+- **Desktop Installer & Showcase**: Signed-ready Windows NSIS installer (`Bedrock Setup 1.4.9.exe`) & macOS universal builds (`Bedrock-Mac.dmg`), plus featured community showcase on the landing page.
 
 ---
 
 ## Desktop Releases and Installation
 
-Official release binaries are available on GitHub Releases:
+Official release binaries are published on GitHub Releases:
 
 ### Windows (10 / 11 64-bit)
 - **Installer**: `Bedrock Setup 1.4.9.exe` (NSIS Installer)
 - **Direct Download**: [Download for Windows](https://github.com/Bedrockxai/Bedrock/releases/latest/download/Bedrock-Setup.exe)
-- Includes customizable installation paths, desktop and start menu shortcuts, and automatic updates via `latest.yml`.
+- Includes customizable installation path, desktop and start menu shortcuts, and automatic updates via `latest.yml`.
 
-### macOS (Apple Silicon & Intel Universal)
-- **Disk Image**: `Bedrock-Mac.dmg`
-- **ZIP Package**: `Bedrock-Mac.zip`
-- Includes native drag-and-drop `/Applications` installer for both Apple Silicon (M1/M2/M3/M4) and Intel architectures.
+### macOS (Apple Silicon & Intel)
+- **Disk Image**: [Download Bedrock-Mac.dmg (v1.4.9)](https://github.com/Bedrockxai/Bedrock/releases/download/v1.4.9-mac/Bedrock-Mac.dmg)
+- **ZIP Package**: [Download Bedrock-Mac.zip (v1.4.9)](https://github.com/Bedrockxai/Bedrock/releases/download/v1.4.9-mac/Bedrock-Mac.zip)
+- Built via GitHub Actions (`build-mac.yml`) for both `arm64` (Apple Silicon) and `x64` (Intel) Macs.
 
 ---
 
 ## Getting Started and Local Development
 
 ### Prerequisites
-- Node.js 20.x or higher (LTS recommended)
+- Node.js 22.x (Node 20.x+ supported)
 - npm 10.x or higher
 - Neon PostgreSQL project
 - Clerk authentication credentials
-- Local Ollama runtime (optional, for offline models)
+- Upstash Redis instance (optional locally; required for distributed production rate limiting)
+- Local Ollama runtime (optional, for offline desktop models)
 
 ### Installation
 ```bash
@@ -300,34 +287,50 @@ npm install
 ```
 
 ### Environment Configuration
-Create a `.env.local` file in the root directory:
+Create a `.env.local` file in the root directory (never prefix server secrets with `VITE_`):
 
 ```env
-# Client Authentication (Clerk)
+# Client-Safe Public Variables (Vite Inlined)
 VITE_CLERK_PUBLISHABLE_KEY=pk_test_...
+VITE_RAZORPAY_KEY_ID=rzp_test_...
+VITE_POSTHOG_PROJECT_TOKEN=phc_...
+VITE_POSTHOG_HOST=https://us.i.posthog.com
+
+# Server-Only Clerk Authentication (Vercel / API Runtime)
 CLERK_SECRET_KEY=sk_test_...
 CLERK_ISSUER=https://...clerk.accounts.dev
+CLERK_AUTHORIZED_PARTIES=https://bedrockxai.com,https://www.bedrockxai.com
 
 # Database (Neon Serverless PostgreSQL)
-DATABASE_URL="postgresql://neondb_owner:password@ep-...-pooler.us-east-1.aws.neon.tech/bedrock?sslmode=require"
-DATABASE_URL_UNPOOLED="postgresql://neondb_owner:password@ep-...us-east-1.aws.neon.tech/bedrock?sslmode=require"
+DATABASE_URL="postgresql://user:password@ep-pooler.us-east-1.aws.neon.tech/neondb?sslmode=require"
+DATABASE_URL_UNPOOLED="postgresql://user:password@ep.us-east-1.aws.neon.tech/neondb?sslmode=require"
 
-# Rate Limiting (Upstash Redis)
+# Distributed Rate Limiting & Circuit Breakers (Upstash Redis)
 UPSTASH_REDIS_REST_URL="https://...upstash.io"
 UPSTASH_REDIS_REST_TOKEN="..."
 
-# Cloud AI Provider Keys (Server-side Only)
+# Cloud AI Provider Keys (Server-Only; supports comma-separated pools or _1.._10 suffixes)
 GEMINI_API_KEY=your_gemini_key
 GROQ_API_KEY=your_groq_key
 OPENROUTER_API_KEY=your_openrouter_key
+
+# Billing & Transactional Email (Server-Only)
+RAZORPAY_KEY_ID=rzp_live_...
+RAZORPAY_KEY_SECRET=...
+RAZORPAY_WEBHOOK_SECRET=...
+RESEND_API_KEY=re_...
+CRON_SECRET=...
 ```
 
 ### Database Initialization
-Apply database migrations to your Neon PostgreSQL instance:
+Manage Neon PostgreSQL migrations (`0001`–`0021`), least-privilege role grants, and schema checks (`db/migrate.mjs` reads `DATABASE_URL_DEV`):
 
 ```bash
 node db/migrate.mjs status
-node db/migrate.mjs up --yes
+node db/migrate.mjs up --yes --host <neon-host>
+node db/migrate.mjs roles --yes --host <neon-host>
+node db/check-schema.mjs
+node db/readiness.mjs
 ```
 
 ### Running Development
@@ -347,7 +350,7 @@ npm run build
 # Package Windows NSIS installer to release/
 npm run electron:build
 
-# Package macOS DMG installer
+# Package macOS DMG & ZIP installers
 npm run electron:build:mac
 ```
 
@@ -355,25 +358,29 @@ npm run electron:build:mac
 
 ## Testing and Verification
 
-Bedrock maintains a comprehensive test suite across security boundaries, API endpoints, and client logic:
+Bedrock enforces automated verification across TypeScript (`tsconfig.app.json` and `tsconfig.api.json`), Vitest suites (89 test files), database migrations (in-memory PGlite), security isolation, secret scanning, and CI workflows:
 
 ```bash
-# Run full Vitest suite (89 test files, 1,229+ unit and integration tests)
+# Strict TypeScript checks (Frontend + Serverless API)
+npx tsc -p tsconfig.app.json --noEmit
+npx tsc -p tsconfig.api.json --noEmit
+
+# Run full Vitest suite (89 test files across client, API, DB, and security)
 npx vitest run
 
-# Run security, authentication, and desktop isolation test suite
+# Run security, CSP, sandbox, and desktop isolation tests
 npx vitest run tests/security/
 
-# Run database migrations and in-memory PGlite test suite
+# Run database migrations, roles, and Branching v2 tests (in-memory PGlite)
 npx vitest run tests/db/
 
-# Run serverless API endpoint and resilience test suite
+# Run serverless API endpoint, billing, and resilience tests
 npx vitest run api/
 
-# Scan repository for hardcoded secrets and credentials across 1,145+ files
+# Scan 1,145+ repository files and dist/ bundles for leaked credentials
 npm run scan:secrets
 
-# Run static analysis linter across all source modules
+# Run oxlint static analysis across source modules
 npm run lint
 ```
 
@@ -383,35 +390,36 @@ npm run lint
 
 ```
 Bedrock/
-├── api/                    # Serverless backend API routes (Vercel)
-│   ├── _lib/               # Backend modules (auth, security, rate limiting, db)
-│   ├── ai/                 # AI proxy endpoints (synthesize, refine, test, questions)
-│   ├── billing/            # Razorpay order generation and webhook verification
-│   ├── prompts/            # User prompt CRUD and ownership-safe storage
-│   ├── workflows/          # Branching DAG persistence and share links
-│   └── traces/             # Execution telemetry and metrics aggregation
-├── db/                     # PostgreSQL database migrations
-│   ├── migrations/         # Numbered SQL migration files (0001 to 0021)
-│   └── migrate.mjs         # Migration runner
-├── dist-electron/          # Electron main process and preload bridge
-│   ├── main.js             # Window management, DPAPI handlers, CSP configuration
-│   └── preload.cjs         # Sandboxed IPC bridge
-├── public/                 # Static branding, logos, and preview media
-├── release/                # Packaged desktop installer distribution binaries
-├── scripts/                # Automated secret scanners and release utilities
-├── src/                    # Frontend source code (React 19 + TypeScript)
-│   ├── components/         # UI components, modals, and canvas nodes
-│   │   ├── branching/      # DAG canvas nodes and edge renderers
-│   │   ├── layout/         # Sidebar, Topbar, and ErrorBoundary
-│   │   └── ui/             # Reusable UI controls and dialogs
-│   ├── lib/                # Client utilities, state, and API helpers
-│   │   ├── callLLM.ts      # LLM inference dispatcher
-│   │   ├── platform.ts     # Desktop vs. Web runtime detection
-│   │   └── subscriptionTiers.ts # Model entitlements and node limits
-│   └── pages/              # Primary workspace views (Dashboard, Wizard, Result, etc.)
-├── tests/                  # Security, sandbox, and integration test suites
-├── package.json            # Dependencies, scripts, and build metadata
-└── vercel.json             # Deployment headers, serverless configuration, and CSP
+├── .github/workflows/      # CI pipelines (backend, database, security/Gitleaks, build-mac)
+├── api/                    # 12 Vercel serverless functions (60s maxDuration)
+│   ├── _lib/               # Shared backend modules (ai, auth, billing, db, loadBalancer, rateLimiter, security, workflowActions)
+│   ├── ai/                 # AI endpoints (generate-questions, synthesize, refine, test)
+│   ├── auth/               # Authenticated sign-in/welcome email notifications
+│   ├── billing/            # Razorpay create-order, verify-payment, webhook & billing history
+│   ├── prompts/            # Ownership-safe prompt CRUD & keyset pagination
+│   ├── traces/             # Execution telemetry, trace_totals & daily purge cron
+│   ├── user/               # Profile, onboarding metadata, account erasure & desktop tickets
+│   ├── workflows/          # Branching DAG persistence, AI actions, versions, runs & shares
+│   └── health.ts           # DB, schema, Redis & CSP report endpoint
+├── db/                     # Neon PostgreSQL schema tooling & migrations
+│   ├── lib/                # Migrator, readiness, anonymizer & stats helpers
+│   ├── migrations/         # Ordered up/down SQL migrations (0001 through 0021)
+│   ├── migrate.mjs         # Lock-safe migration & role CLI runner
+│   ├── roles.sql           # Least-privilege bedrock_app column-level grants
+│   └── readiness.mjs       # Production database readiness & schema verification
+├── dist-electron/          # Electron main process (safeStorage, fuses, CSP) & preload bridge
+├── public/                 # Static icons, logos, HDR assets, sandbox runner, robots.txt & sitemap.xml
+├── remotion/               # Remotion launch video compositions and scenes
+├── scripts/                # Secret scanner, k6 runner, model probes & release scripts
+├── src/                    # Frontend source (React 19 + TypeScript + Tailwind CSS)
+│   ├── components/         # UI components (branching, dashboard, generator, landing, layout, onboarding, settings, ui)
+│   ├── lib/                # Client logic (workflowEngine, callLLM, dynamicModelDiscovery, exportGenerators, pricing, sandboxedCode, subscriptionTiers)
+│   └── pages/              # Workspaces & routes (Dashboard, Wizard, Result, BranchingChat, PromptTester, Library, History, Pricing, Billing, Settings, Profile, Landing)
+├── tests/                  # Security, PGlite database, unit, email & k6 load test suites
+├── package.json            # Dependencies, build metadata & Electron fuses configuration
+├── tsconfig.api.json       # Strict TypeScript config for serverless API
+├── viteEnvGuard.ts         # Build-time guard stripping secret VITE_* variables from client bundles
+└── vercel.json             # Enforced CSP headers, rewrites, function timeouts & daily purge cron
 ```
 
 ---

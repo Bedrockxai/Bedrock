@@ -63,7 +63,6 @@ Bedrock ships as both a native Electron desktop workstation and a cloud-hosted w
 | **Model Credentials** | 100% BYOK autonomy: user keys execute directly against upstream provider endpoints | Managed server-side AI proxy routes (`/api/ai/*`) |
 | **Credential Storage** | OS-backed encryption via Electron `safeStorage` (Windows DPAPI & macOS Keychain in `userData/secure-store.json`) | Zero client API key storage; provider keys live in serverless runtime env only |
 | **Local Inference** | Optional local Ollama runtime (`http://localhost:11434`) configurable in Settings | Cloud-routed serverless inference |
-| **File System Access** | Native OS Save Dialog & folder export with persisted approval | Browser file downloads (`.cursorrules`, `.md`, `.ts`, `.py`, `.json`, `.sh`) |
 | **Billing & Quota** | 100% free to use: zero token limits, zero DAG node caps, and zero plan gating | Free tier + 30-day access passes (`Pro` at `$20` / `₹1,700`, `Ultimate` at `$50` / `₹4,250`, no auto-renew) |
 
 ---

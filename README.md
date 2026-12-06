@@ -2,7 +2,7 @@
 
 Universal prompt engineering studio, visual orchestration canvas, and multi-model benchmarking environment.
 
-[Website](https://bedrockxai.com) | [Releases](https://github.com/Bedrockxai/Bedrock/releases/latest) | [Documentation](#table-of-contents)
+[Website](https://bedrockxai.com) | [Releases](https://github.com/Bedrockxai/Bedrock/releases/latest) | [Contributing](CONTRIBUTING.md) | [Documentation](#table-of-contents)
 
 ---
 
@@ -34,6 +34,7 @@ Universal prompt engineering studio, visual orchestration canvas, and multi-mode
 - [Testing and Verification](#testing-and-verification)
 - [Project Directory Layout](#project-directory-layout)
 - [Featured Directories & Community](#featured-directories--community)
+- [Contributing](#contributing)
 - [License](#license)
 
 ---
@@ -100,7 +101,7 @@ Graph-based AI workflow orchestration powered by `@xyflow/react` and a determini
   - `Run All` with live node pulse animation, Step-by-Step mode, single-node execution, and Run-From-Here controls.
   - **Pipeline Doctor**: Automated graph diagnostics catching cycles, disconnected inputs, invalid JSON paths, ReDoS-unsafe regex patterns, and estimated AI call budgets.
   - **AI Workflow Assistant**: `Build it for me` (natural language to sanitized DAG generation) and `Explain` (step-by-step plain-English workflow summary).
-- **Templates, Missions, Versioning & Sharing**: Includes 10+ Recipe & Starter templates, 6 Guided Missions, Undo/Redo history, Auto-Arrange, `.bedrock-workflow.json` export, Cloud Version History (up to 20 snapshots per workflow), Run Telemetry & Streaks, and read-only shareable links (`/app/branching?shared=<token>`).
+- **Templates, Missions, Versioning & Sharing**: Includes 15 built-in recipes & 4 starter templates, 6 Guided Missions, Undo/Redo history, Auto-Arrange, `.bedrock-workflow.json` export, Cloud Version History (up to 20 snapshots per workflow), Run Telemetry & Streaks, and read-only shareable links (`/app/branching?shared=<token>`).
 - **Tiered Canvas Capacities**: Web Free (5 nodes), Pro (10 nodes), Ultimate (20 nodes), and Desktop Workstation (unlimited nodes; Sticky Notes never count toward limits).
 
 ### 4. Multi-Model Benchmark Arena
@@ -142,12 +143,12 @@ Bedrock offers unrestricted local BYOK autonomy on Desktop and 30-day cloud acce
 | Tier | Price | Model Access | DAG Nodes | Quota & Limits | Primary Target |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Desktop Workstation** | **$0.00** | 100% unrestricted BYOK across all providers & optional local Ollama | Unlimited | Zero rate limits, zero telemetry gates, unlimited library slots | Engineers seeking full privacy, local keys, and native OS integration |
-| **Web Free** | **$0.00** | Universal Auto-Router, Gemini 3.5 Flash Lite / Flash-Lite Latest, Gemma 4 26B, Groq GPT-OSS 120B/20B, Qwen 3.8 27B, OpenRouter Free, Nvidia Nemotron Free | Up to 5 nodes | 10 generations / 5h session (50/week), 5 custom library slots | Fast experimentation and prompt synthesis without providing API keys |
-| **Web Pro** | **$20** (`₹1,700`) / 30 days | Claude Sonnet 5.5, Haiku 5.5, 3.7 Sonnet, 3.5 Sonnet/Haiku, GPT-6.1 Sol, GPT-6 Luna, GPT-5.6 Luna, GPT-4o / 4o Mini, o3-mini, DeepSeek R1 / V3, Grok 4.7 / 3, Gemini 2.5 Pro / 3.6 Flash, Mistral Large / Codestral, Llama 3.3 70B | Up to 10 nodes | Unlimited daily prompts, 100 custom library slots, priority queue | Full-stack developers building agentic workflows and coding assistants |
+| **Web Free** | **$0.00** | Universal Auto-Router, Gemini 3.5 Flash Lite / Flash-Lite Latest, Gemma 4 26B, Groq GPT-OSS 120B/20B, Qwen 3.8 27B, OpenRouter Free, Nvidia Nemotron Free, Poolside Laguna S 2.1 | Up to 5 nodes | 10 generations / 5h session (50/week), 5 custom library slots | Fast experimentation and prompt synthesis without providing API keys |
+| **Web Pro** | **$20** (`₹1,700`) / 30 days | Claude Sonnet 5.5, Haiku 5.5, 3.7 Sonnet, 3.5 Sonnet/Haiku, GPT-6.1 Sol, GPT-6 Luna, GPT-5.6 Luna, GPT-4o / 4o Mini, o3-mini, DeepSeek R1 / V3 / Coder V2, Grok 4.7 / 3 / 2, Gemini 2.5 Pro / 3.6 Flash, Mistral Large / Codestral / Mixtral 8x22B, Llama 3.3 70B / 3.1 8B, Perplexity Sonar / Pro / Huge | Up to 10 nodes | Unlimited daily prompts, 100 custom library slots, priority queue | Full-stack developers building agentic workflows and coding assistants |
 | **Web Ultimate** | **$50** (`₹4,250`) / 30 days | Everything in Pro plus Claude Opus 5.5, GPT-6 Astra, OpenAI o1, Gemini 4 Argon (1M+ Context), Llama 3.1 405B Instruct, Perplexity Sonar Reasoning Pro, Cohere Command R+, Microsoft Copilot Pro | Up to 20 nodes | Unlimited prompts & library slots, automated rubric evals, VIP queue | Architects and teams evaluating frontier reasoning and complex DAGs |
 
 ### Billing & Gating Protocol
-- **Razorpay Standard Checkout (USD & INR)**: Supports international cards (`$20` / `$50`) and Indian UPI, Cards, and NetBanking (`₹1,700` / `₹4,250`) as 30-day non-renewing passes (extending active passes by +30 days when renewed early). Pricing is enforced strictly on the server with atomic HMAC-SHA256 verification, `order.paid` / `payment.captured` webhook reconciliation, Resend email receipts, and live invoice history (`/app/billing`).
+- **Razorpay Standard Checkout (USD & INR)**: Supports international cards (`$20` / `$50`) and Indian UPI, Cards, and NetBanking (`₹1,700` / `₹4,250`) as 30-day non-renewing passes (extending active passes by +30 days when renewed early, while preserving active Ultimate access if a Pro pass is purchased). Pricing is enforced strictly on the server with atomic HMAC-SHA256 verification, `order.paid` / `payment.captured` webhook reconciliation, Resend email receipts, and live invoice history (`/app/billing`).
 - **Strict Entitlement Enforcement**: On the web app, gated models and providers display visual lock indicators (`🔒 PRO` or `🔒 ULTIMATE`).
 - **Modal Dismissal Safety Invariant**: Attempting to select a gated model opens `UpgradeModal`. Dismissing it (via **`×`**, backdrop click, or `Escape`) automatically resets the selection to **Provider**: `Universal` and **Model**: `Auto-select Best Model` (`auto`).
 
@@ -230,9 +231,9 @@ Bedrock enforces defense-in-depth controls across OS, browser, serverless gatewa
 3. **Sandboxed Code Execution & Static ReDoS Protection**:
    - Branching Canvas Script nodes execute inside an isolated `<iframe sandbox="allow-scripts">` with Web Worker isolation (`worker-src blob:`), an opaque origin (zero access to `localStorage`, cookies, tokens, or desktop bridges), and a **3,000ms watchdog timer**.
    - Conditional regex rules run through a static ReDoS analyzer (`safeRegex.ts`) before execution, and imported/AI-generated DAG graphs pass through strict prototype-stripping sanitization (`importGuard.ts`).
-4. **Database Timeout & Least-Privilege Isolation**:
+4. **Database Timeout, Retention & Least-Privilege Isolation**:
    - Neon HTTP queries enforce a 15-second abort timeout (`DB_QUERY_TIMEOUT_MS`), returning clean `503 DATABASE_TIMEOUT` responses with `Retry-After: 5`.
-   - Migrations `0001`–`0021` implement advisory-locked race-proof quotas (`reserve_quota()`), row immutability triggers, GDPR account erasure (`delete_user_data()` preserving anonymized payment records), and column-level `bedrock_app` grants hiding `password_hash`.
+   - Migrations `0001`–`0021` implement advisory-locked race-proof quotas (`reserve_quota()`), row immutability triggers, GDPR account erasure (`delete_user_data()` preserving anonymized payment records), column-level `bedrock_app` grants hiding `password_hash`, per-user/24h storage caps (`2,000` prompts, `200` workflows, `5,000` traces / 24h, `2,000` workflow runs / 24h), and automated daily log retention via `/api/cron/purge-logs` (`03:00 UTC` -> `purge_old_logs()`).
 5. **Request Arrival Deadlines & Stream Sanitization**:
    - Serverless AI routes compute a 50-second budget from initial HTTP request arrival (staying safely under Vercel's 60-second `maxDuration`), strip `<think>...</think>` blocks from live streams, rotate pooled provider keys on `429`/`5xx`, and log traces post-response via `@vercel/functions` `waitUntil`.
 6. **Identity Verification, Billing Integrity & Secret Scanning**:
@@ -243,12 +244,12 @@ Bedrock enforces defense-in-depth controls across OS, browser, serverless gatewa
 
 ## Latest Release Highlights (v1.4.9)
 
-- **Visual Branching Canvas (DAG v2)**: Expanded from 8 to **15 specialized node types** (`Switch`, `For Each`, `List Tools`, `Pick from JSON`, `Variable`, `Ask Me`, `Sticky Note` + all 8 core nodes), `Build it for me` & `Explain` AI tools, Pipeline Doctor diagnostics, 10+ recipes, 6 Guided Missions, Cloud Version History (20 snapshots), Run Streaks, and read-only share links (`/app/branching?shared=<token>`).
+- **Visual Branching Canvas (DAG v2)**: Expanded from 8 to **15 specialized node types** (`Switch`, `For Each`, `List Tools`, `Pick from JSON`, `Variable`, `Ask Me`, `Sticky Note` + all 8 core nodes), `Build it for me` & `Explain` AI tools, Pipeline Doctor diagnostics, 15 built-in recipes & 4 starter templates, 6 Guided Missions, Cloud Version History (20 snapshots), Run Streaks, and read-only share links (`/app/branching?shared=<token>`).
 - **30-Day Cloud Passes & Razorpay Live Billing**: Server-authoritative USD (`$20` / `$50`) and INR (`₹1,700` / `₹4,250`) 30-day access passes with atomic HMAC-SHA256 verification, webhook reconciliation, Resend invoice emails, and live payment history.
 - **Tiered Frontier Model Hierarchy**: Full entitlement enforcement across Free, Pro, and Ultimate tiers with lock badges, declared model tier priority, and automatic fallback to `Universal` & `auto` on modal dismissal.
 - **Full Workspace Navigation Parity**: 100% parity between Desktop Sidebar (`Ctrl/Cmd+1`–`6`) and Website Topbar across Dashboard, Generator, Branching, Tester, Library, and History.
 - **Hardened Production Resilience**: Enforced CSP, Electron security fuses, 15s Neon query timeouts, arrival-based 50s AI budgets, multi-key provider pool failover, and 21 applied PostgreSQL migrations.
-- **Desktop Installer & Showcase**: Signed-ready Windows NSIS installer (`Bedrock Setup 1.4.9.exe`) & macOS universal builds (`Bedrock-Mac.dmg`), plus featured community showcase on the landing page.
+- **Desktop Installer & Showcase**: Signed-ready Windows NSIS installer (`Bedrock Setup 1.4.9.exe`) & macOS builds (`.dmg` & `.zip` for Apple Silicon `arm64` & Intel `x64`, e.g. `Bedrock-Mac.dmg`), plus featured community showcase on the landing page.
 
 ---
 
@@ -292,13 +293,14 @@ Create a `.env.local` file in the root directory (never prefix server secrets wi
 # Client-Safe Public Variables (Vite Inlined)
 VITE_CLERK_PUBLISHABLE_KEY=pk_test_...
 VITE_RAZORPAY_KEY_ID=rzp_test_...
-VITE_POSTHOG_PROJECT_TOKEN=phc_...
+VITE_POSTHOG_PROJECT_TOKEN=phc_... # (or VITE_POSTHOG_KEY fallback)
 VITE_POSTHOG_HOST=https://us.i.posthog.com
 
 # Server-Only Clerk Authentication (Vercel / API Runtime)
 CLERK_SECRET_KEY=sk_test_...
 CLERK_ISSUER=https://...clerk.accounts.dev
 CLERK_AUTHORIZED_PARTIES=https://bedrockxai.com,https://www.bedrockxai.com
+CLERK_WEBHOOK_SECRET=whsec_...      # Optional Clerk webhook verification
 
 # Database (Neon Serverless PostgreSQL)
 DATABASE_URL="postgresql://user:password@ep-pooler.us-east-1.aws.neon.tech/neondb?sslmode=require"
@@ -313,16 +315,20 @@ GEMINI_API_KEY=your_gemini_key
 GROQ_API_KEY=your_groq_key
 OPENROUTER_API_KEY=your_openrouter_key
 
-# Billing & Transactional Email (Server-Only)
+# Billing, Email & Optional Telemetry / Timeouts (Server-Only)
 RAZORPAY_KEY_ID=rzp_live_...
 RAZORPAY_KEY_SECRET=...
 RAZORPAY_WEBHOOK_SECRET=...
 RESEND_API_KEY=re_...
+RESEND_FROM_EMAIL=...                             # Optional sender override
 CRON_SECRET=...
+DB_QUERY_TIMEOUT_MS=15000                         # Optional Neon HTTP abort timeout
+LANGFUSE_PUBLIC_KEY=...                           # Optional Langfuse tracing
+LANGFUSE_SECRET_KEY=...
 ```
 
 ### Database Initialization
-Manage Neon PostgreSQL migrations (`0001`–`0021`), least-privilege role grants, and schema checks (`db/migrate.mjs` reads `DATABASE_URL_DEV`):
+Manage Neon PostgreSQL migrations (`0001`–`0021`), least-privilege role grants, and schema checks (`db/migrate.mjs` reads `DATABASE_URL_DEV`; write operations require `--yes --host <neon-host>`):
 
 ```bash
 node db/migrate.mjs status
@@ -403,9 +409,13 @@ Bedrock/
 ├── db/                     # Neon PostgreSQL schema tooling & migrations
 │   ├── lib/                # Migrator, readiness, anonymizer & stats helpers
 │   ├── migrations/         # Ordered up/down SQL migrations (0001 through 0021)
+│   ├── check-schema.mjs    # Automated migration & schema drift validator
 │   ├── migrate.mjs         # Lock-safe migration & role CLI runner
 │   ├── roles.sql           # Least-privilege bedrock_app column-level grants
-│   └── readiness.mjs       # Production database readiness & schema verification
+│   ├── readiness.mjs       # Production database readiness & schema verification
+│   ├── RUNBOOK.md          # Database operations runbook
+│   ├── PRODUCTION.md       # Production database deployment guide
+│   └── PAGING.md           # Database alerting & paging reference
 ├── dist-electron/          # Electron main process (safeStorage, fuses, CSP) & preload bridge
 ├── public/                 # Static icons, logos, HDR assets, sandbox runner, robots.txt & sitemap.xml
 ├── remotion/               # Remotion launch video compositions and scenes
@@ -415,8 +425,12 @@ Bedrock/
 │   ├── lib/                # Client logic (workflowEngine, callLLM, dynamicModelDiscovery, exportGenerators, pricing, sandboxedCode, subscriptionTiers)
 │   └── pages/              # Workspaces & routes (Dashboard, Wizard, Result, BranchingChat, PromptTester, Library, History, Pricing, Billing, Settings, Profile, Landing)
 ├── tests/                  # Security, PGlite database, unit, email & k6 load test suites
+├── CONTRIBUTING.md         # Local dev setup, branch conventions & pre-PR verification guide
+├── LICENSE                 # MIT License
 ├── package.json            # Dependencies, build metadata & Electron fuses configuration
 ├── tsconfig.api.json       # Strict TypeScript config for serverless API
+├── tsconfig.app.json       # TypeScript configuration for Vite frontend & Electron renderer
+├── vite.config.ts          # Vite bundler, Electron build integration & leak guard wiring
 ├── viteEnvGuard.ts         # Build-time guard stripping secret VITE_* variables from client bundles
 └── vercel.json             # Enforced CSP headers, rewrites, function timeouts & daily purge cron
 ```
@@ -456,6 +470,12 @@ Bedrock is indexed and featured across major software launch platforms and AI de
 - **[Fazier](https://fazier.com/launches/bedrockxai.com)**: Official featured launch for prompt synthesis and multi-model arena testing.
 - **[Twelve Tools](https://twelve.tools/bedrockxai)**: Verified AI tool profile and prompt studio directory listing.
 - **[XERJ Corpus Hub](https://hub.xerj.org/contributors/AtharvaK-XD)**: Indexed corpus for prompt engineering benchmarks and agent directives.
+
+---
+
+## Contributing
+
+Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for local setup, branch conventions, and required pre-PR verification (`npm run scan:secrets`, `npm run lint`, and `npm run build`).
 
 ---
 

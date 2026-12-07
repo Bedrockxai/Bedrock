@@ -80,12 +80,12 @@ The operational control room for execution observability and quota tracking.
 The multi-stage synthesis studio converting raw concepts into structured production blueprints.
 - **Target Deployment Archetypes**: Pre-configured synthesis profiles for:
   - **Coding Agent (`DEV`)**: Multi-ecosystem rulebooks (`.cursorrules`, `CLAUDE.md`, `.windsurfrules`, GitHub Copilot) and architecture specifications
-  - **Image Generation (`IMG`)**: Prompts tuned for Midjourney v6.1, FLUX.1, DALL-E 3, and Stable Diffusion XL
-  - **Video Generation (`VIDEO`)**: Shot choreography, timestamps, and Continuity Bible blocks for Runway Gen-3, Luma Dream Machine, and Kling AI
-  - **Freelancer Brief (`BRIEF`)**: Executive Scope of Work (SOW), deliverables, milestones, IP, and payment governance
-  - **Hackathon Pitch (`PITCH`)**: Demo scripts, five-slide deck outlines, sprint plans, and judging rubric alignment
-  - **No-Code (`NOCODE`)**: Visual database schemas, Airtable/Bubble relations, and Make/Zapier/n8n webhook flows
-  - *(Also includes `Technical & Long-Form Writing` profile support for engineering essays and whitepapers)*
+  - **Image Generation (`IMG`)**: Prompts tuned for Midjourney v6.1, FLUX.1, DALL-E 3, and Stable Diffusion (SDXL / ComfyUI)
+  - **Video Generation (`VIDEO`)**: Shot choreography, timestamps, and Continuity Bible blocks for Runway Gen-3 Alpha, OpenAI Sora, Luma Dream Machine, Kling AI, and Pika 2.0
+  - **Freelancer (`BRIEF`)**: Executive Scope of Work (SOW), deliverables, milestones, acceptance criteria, and payment governance
+  - **Hackathon (`PITCH`)**: 10-second hooks, 2-minute demo scripts, P0 MVP specs, and judging rubric alignment
+  - **No-Code (`NOCODE`)**: Visual database schemas, Airtable/Bubble/Webflow relations, and Make/Zapier webhook flows
+  - *(Also includes the `Technical & Long-Form Writing` (`DOCS`) profile in backend/library catalogs for engineering essays and post-mortems)*
 - **Scoping Interview**: Analyzes initial ideas (up to 4,000 characters) and asks 3–4 dynamic clarifying questions (`single_select`, `multi_select`, `free_text`) with cross-model schema normalization.
 - **Dual-Pane Refinement Studio**: Resizable split-pane conversational refinement chat (with pane swap toggle) paired with a live Markdown blueprint viewer, collapsible web history drawer, and 15-target `ExportModal`.
 
@@ -143,14 +143,14 @@ Bedrock offers unrestricted local BYOK autonomy on Desktop and 30-day cloud acce
 | Tier | Price | Model Access | DAG Nodes | Quota & Limits | Primary Target |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Desktop Workstation** | **$0.00** | 100% unrestricted BYOK across all providers & optional local Ollama | Unlimited | Zero rate limits, zero telemetry gates, unlimited library slots | Engineers seeking full privacy, local keys, and native OS integration |
-| **Web Free** | **$0.00** | Universal Auto-Router, Gemini 3.5 Flash Lite / Flash-Lite Latest, Gemma 4 26B, Groq GPT-OSS 120B/20B, Qwen 3.8 27B, OpenRouter Free, Nvidia Nemotron Free, Poolside Laguna S 2.1 | Up to 5 nodes | 10 generations / 5h session (50/week), 5 custom library slots | Fast experimentation and prompt synthesis without providing API keys |
-| **Web Pro** | **$20** (`₹1,700`) / 30 days | Claude Sonnet 5.5, Haiku 5.5, 3.7 Sonnet, 3.5 Sonnet/Haiku, GPT-6.1 Sol, GPT-6 Luna, GPT-5.6 Luna, GPT-4o / 4o Mini, o3-mini, DeepSeek R1 / V3 / Coder V2, Grok 4.7 / 3 / 2, Gemini 2.5 Pro / 3.6 Flash, Mistral Large / Codestral / Mixtral 8x22B, Llama 3.3 70B / 3.1 8B, Perplexity Sonar / Pro / Huge | Up to 10 nodes | Unlimited daily prompts, 100 custom library slots, priority queue | Full-stack developers building agentic workflows and coding assistants |
-| **Web Ultimate** | **$50** (`₹4,250`) / 30 days | Everything in Pro plus Claude Opus 5.5, GPT-6 Astra, OpenAI o1, Gemini 4 Argon (1M+ Context), Llama 3.1 405B Instruct, Perplexity Sonar Reasoning Pro, Cohere Command R+, Microsoft Copilot Pro | Up to 20 nodes | Unlimited prompts & library slots, automated rubric evals, VIP queue | Architects and teams evaluating frontier reasoning and complex DAGs |
+| **Web Free** | **$0.00** | Universal Auto-Router, Gemini 3.5 Flash Lite / Flash-Lite Latest, Gemma 4 26B, Groq GPT-OSS 120B/20B, Qwen 3.8 27B, OpenRouter Free, Nvidia Nemotron Free, Poolside Laguna S 2.1 | Up to 5 nodes | 10 generations / 5h (50/week client tracker), 100 assist calls / 5h, 5 custom library slots | Fast experimentation and prompt synthesis without providing API keys |
+| **Web Pro** | **$20** (`₹1,700`) / 30 days | Claude Sonnet 5.5, Haiku 5.5, 3.7 Sonnet, 3.5 Sonnet/Haiku, GPT-6.1 Sol, GPT-6 Luna, GPT-5.6 Luna, GPT-4o / 4o Mini, o3-mini / o1-mini, DeepSeek R1 / V3 / Coder V2, Grok 4.7 / Latest / 3 / 2, Gemini 2.5 Pro / 3.6 Flash / 2.5 Flash, Mistral Large 2 / 2411 / Codestral / Mixtral 8x22B, Llama 3.3 70B / 3.1 8B, Nvidia Nemotron 70B, Perplexity Sonar / Pro / Huge, Cohere Command R | Up to 10 nodes | Unlimited daily prompts (server fair-use cap: 500 generations & 1,000 assist / 5h; 2,000/week), 100 custom library slots, priority queue | Full-stack developers building agentic workflows and coding assistants |
+| **Web Ultimate** | **$50** (`₹4,250`) / 30 days | Everything in Pro plus Claude Opus 5.5, GPT-6 Astra, OpenAI o1, Gemini 4 Argon (1M+ Context), Llama 3.1 405B Instruct, Perplexity Sonar Reasoning Pro, Cohere Command R+, Microsoft Copilot Pro | Up to 20 nodes | Unlimited daily prompts (server fair-use cap: 500 generations & 1,000 assist / 5h), unlimited library slots, automated rubric evals, VIP queue | Architects and teams evaluating frontier reasoning and complex DAGs |
 
 ### Billing & Gating Protocol
 - **Razorpay Standard Checkout (USD & INR)**: Supports international cards (`$20` / `$50`) and Indian UPI, Cards, and NetBanking (`₹1,700` / `₹4,250`) as 30-day non-renewing passes (extending active passes by +30 days when renewed early, while preserving active Ultimate access if a Pro pass is purchased). Pricing is enforced strictly on the server with atomic HMAC-SHA256 verification, `order.paid` / `payment.captured` webhook reconciliation, Resend email receipts, and live invoice history (`/app/billing`).
 - **Strict Entitlement Enforcement**: On the web app, gated models and providers display visual lock indicators (`🔒 PRO` or `🔒 ULTIMATE`).
-- **Modal Dismissal Safety Invariant**: Attempting to select a gated model opens `UpgradeModal`. Dismissing it (via **`×`**, backdrop click, or `Escape`) automatically resets the selection to **Provider**: `Universal` and **Model**: `Auto-select Best Model` (`auto`).
+- **Modal Dismissal Safety Invariant**: Attempting to select a gated model across the Generator, Refinement Studio, or Benchmark Arena opens `UpgradeModal`. Dismissing it (via **`×`**, backdrop click, or `Escape`) automatically resets the selection to **Provider**: `Universal` and **Model**: `Auto-select Best Model` (`auto`).
 
 ---
 
@@ -227,7 +227,7 @@ Bedrock enforces defense-in-depth controls across OS, browser, serverless gatewa
    - Desktop API keys are encrypted via Electron `safeStorage` (Windows DPAPI `CryptProtectData` and macOS Keychain Services) in `userData/secure-store.json`.
    - Electron fuses disable `runAsNode`, `NODE_OPTIONS`, and `--inspect` flags while enforcing cookie encryption, ASAR integrity validation, strict `127.0.0.1` loopback binding, exact auth-host popups, and `contextIsolation` + `sandbox: true`.
 2. **Enforced Content Security Policy (CSP) & Header Hardening**:
-   - Production web responses enforce strict `Content-Security-Policy` (no `'unsafe-eval'` on app routes), `Strict-Transport-Security`, `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, and automated CSP violation reporting (`/api/csp-report`).
+   - Production web responses enforce strict `Content-Security-Policy` (no `'unsafe-eval'` on app routes), `Strict-Transport-Security`, `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, restrictive `Permissions-Policy`, and automated CSP violation reporting (`/api/csp-report`).
 3. **Sandboxed Code Execution & Static ReDoS Protection**:
    - Branching Canvas Script nodes execute inside an isolated `<iframe sandbox="allow-scripts">` with Web Worker isolation (`worker-src blob:`), an opaque origin (zero access to `localStorage`, cookies, tokens, or desktop bridges), and a **3,000ms watchdog timer**.
    - Conditional regex rules run through a static ReDoS analyzer (`safeRegex.ts`) before execution, and imported/AI-generated DAG graphs pass through strict prototype-stripping sanitization (`importGuard.ts`).
@@ -265,7 +265,7 @@ Official release binaries are published on GitHub Releases:
 ### macOS (Apple Silicon & Intel)
 - **Disk Image**: [Download Bedrock-Mac.dmg (v1.4.9)](https://github.com/Bedrockxai/Bedrock/releases/download/v1.4.9-mac/Bedrock-Mac.dmg)
 - **ZIP Package**: [Download Bedrock-Mac.zip (v1.4.9)](https://github.com/Bedrockxai/Bedrock/releases/download/v1.4.9-mac/Bedrock-Mac.zip)
-- Built via GitHub Actions (`build-mac.yml`) for both `arm64` (Apple Silicon) and `x64` (Intel) Macs.
+- Built via GitHub Actions (`build-mac.yml`, targeting `arm64` Apple Silicon & `x64` Intel Macs; ad-hoc unsigned distribution — right-click -> **Open** or run `xattr -cr /Applications/Bedrock.app` on first launch).
 
 ---
 
@@ -298,22 +298,25 @@ VITE_POSTHOG_HOST=https://us.i.posthog.com
 
 # Server-Only Clerk Authentication (Vercel / API Runtime)
 CLERK_SECRET_KEY=sk_test_...
+CLERK_JWT_KEY=...                                 # Optional PEM public key / JWKS
 CLERK_ISSUER=https://...clerk.accounts.dev
 CLERK_AUTHORIZED_PARTIES=https://bedrockxai.com,https://www.bedrockxai.com
-CLERK_WEBHOOK_SECRET=whsec_...      # Optional Clerk webhook verification
+CLERK_WEBHOOK_SECRET=whsec_...                    # Optional Clerk webhook verification
 
 # Database (Neon Serverless PostgreSQL)
 DATABASE_URL="postgresql://user:password@ep-pooler.us-east-1.aws.neon.tech/neondb?sslmode=require"
+NEON_DATABASE_URL="postgresql://user:password@ep-pooler.us-east-1.aws.neon.tech/neondb?sslmode=require"
 DATABASE_URL_UNPOOLED="postgresql://user:password@ep.us-east-1.aws.neon.tech/neondb?sslmode=require"
 
 # Distributed Rate Limiting & Circuit Breakers (Upstash Redis)
 UPSTASH_REDIS_REST_URL="https://...upstash.io"
 UPSTASH_REDIS_REST_TOKEN="..."
 
-# Cloud AI Provider Keys (Server-Only; supports comma-separated pools or _1.._10 suffixes)
+# Cloud AI Provider Keys (Server-Only; supports _API_KEY, _API_KEYS comma pools, or _1.._10 suffixes)
 GEMINI_API_KEY=your_gemini_key
 GROQ_API_KEY=your_groq_key
 OPENROUTER_API_KEY=your_openrouter_key
+HUGGINGFACE_API_KEY=your_huggingface_token        # Optional Hugging Face token
 
 # Billing, Email & Optional Telemetry / Timeouts (Server-Only)
 RAZORPAY_KEY_ID=rzp_live_...
@@ -321,6 +324,8 @@ RAZORPAY_KEY_SECRET=...
 RAZORPAY_WEBHOOK_SECRET=...
 RESEND_API_KEY=re_...
 RESEND_FROM_EMAIL=...                             # Optional sender override
+GMAIL_USER=...                                    # Optional Gmail SMTP fallback
+GMAIL_APP_PASSWORD=...
 CRON_SECRET=...
 DB_QUERY_TIMEOUT_MS=15000                         # Optional Neon HTTP abort timeout
 LANGFUSE_PUBLIC_KEY=...                           # Optional Langfuse tracing
@@ -335,6 +340,7 @@ node db/migrate.mjs status
 node db/migrate.mjs up --yes --host <neon-host>
 node db/migrate.mjs roles --yes --host <neon-host>
 node db/check-schema.mjs
+node db/check-app-role.mjs
 node db/readiness.mjs
 ```
 
@@ -379,11 +385,18 @@ npx vitest run tests/security/
 # Run database migrations, roles, and Branching v2 tests (in-memory PGlite)
 npx vitest run tests/db/
 
-# Run serverless API endpoint, billing, and resilience tests
+# Run serverless API endpoint, billing, resilience, and PGlite real-SQL tests
 npx vitest run api/
 
-# Scan 1,145+ repository files and dist/ bundles for leaked credentials
+# Run prompt quality evaluation harness and k6 load/rate-limit suites
+npm run test:eval
+npm run test:k6:ratelimit
+npm run test:k6:load
+npm run test:k6:wizard
+
+# Scan 1,145+ repository files and dist/ bundles for leaked credentials & check npm advisories
 npm run scan:secrets
+npm audit --audit-level=high
 
 # Run oxlint static analysis across source modules
 npm run lint
@@ -406,25 +419,29 @@ Bedrock/
 │   ├── user/               # Profile, onboarding metadata, account erasure & desktop tickets
 │   ├── workflows/          # Branching DAG persistence, AI actions, versions, runs & shares
 │   └── health.ts           # DB, schema, Redis & CSP report endpoint
+├── cloudflare/             # Optional Cloudflare Edge WAF rules & caching worker (`worker.js`, `README.md`)
 ├── db/                     # Neon PostgreSQL schema tooling & migrations
 │   ├── lib/                # Migrator, readiness, anonymizer & stats helpers
 │   ├── migrations/         # Ordered up/down SQL migrations (0001 through 0021)
 │   ├── check-schema.mjs    # Automated migration & schema drift validator
+│   ├── check-app-role.mjs  # Verifies least-privilege `bedrock_app` column grants
 │   ├── migrate.mjs         # Lock-safe migration & role CLI runner
 │   ├── roles.sql           # Least-privilege bedrock_app column-level grants
 │   ├── readiness.mjs       # Production database readiness & schema verification
-│   ├── RUNBOOK.md          # Database operations runbook
-│   ├── PRODUCTION.md       # Production database deployment guide
-│   └── PAGING.md           # Database alerting & paging reference
+│   ├── anonymize-dev.mjs   # Dev-branch PII anonymization & safety marker CLI
+│   └── *.md                # Database docs (`README.md`, `ROLES.md`, `RUNBOOK.md`, `PRODUCTION.md`, `PAGING.md`)
 ├── dist-electron/          # Electron main process (safeStorage, fuses, CSP) & preload bridge
+├── docs/                   # Legal & security policies (`PRIVACY_POLICY.md`, `TERMS_OF_SERVICE.md`, `DATA_RETENTION_POLICY.md`, `INCIDENT_RESPONSE.md`)
 ├── public/                 # Static icons, logos, HDR assets, sandbox runner, robots.txt & sitemap.xml
 ├── remotion/               # Remotion launch video compositions and scenes
-├── scripts/                # Secret scanner, k6 runner, model probes & release scripts
+├── scripts/                # Secret scanner, eval harness, k6 runner, model probes & release scripts
 ├── src/                    # Frontend source (React 19 + TypeScript + Tailwind CSS)
 │   ├── components/         # UI components (branching, dashboard, generator, landing, layout, onboarding, settings, ui)
-│   ├── lib/                # Client logic (workflowEngine, callLLM, dynamicModelDiscovery, exportGenerators, pricing, sandboxedCode, subscriptionTiers)
-│   └── pages/              # Workspaces & routes (Dashboard, Wizard, Result, BranchingChat, PromptTester, Library, History, Pricing, Billing, Settings, Profile, Landing)
+│   ├── lib/                # Client logic (workflowEngine, callLLM, dynamicModelDiscovery, exportGenerators, pricing, quotaErrors, sandboxedCode, subscriptionTiers, telemetry, workflowApi)
+│   └── pages/              # Workspaces & auth/legal routes (Dashboard, Wizard, Result, BranchingChat, PromptTester, Library, History, Pricing, Billing, Settings, Profile, Landing, Auth, BrowserAuth, BrowserAuthCallback, PopupAuth, SSOCallback, Privacy, Terms)
 ├── tests/                  # Security, PGlite database, unit, email & k6 load test suites
+├── .gitleaks.toml          # Gitleaks secret scanning configuration
+├── .oxlintrc.json          # oxlint static analysis rules
 ├── CONTRIBUTING.md         # Local dev setup, branch conventions & pre-PR verification guide
 ├── LICENSE                 # MIT License
 ├── package.json            # Dependencies, build metadata & Electron fuses configuration

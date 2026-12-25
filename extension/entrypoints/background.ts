@@ -2,6 +2,7 @@ import { browser } from 'wxt/browser';
 import { defineBackground } from 'wxt/utils/define-background';
 import { captureFrom, remember } from '../src/background/capture';
 import { start, whatFor } from '../src/background/start';
+import { isOurWindow } from '../src/hosts/window';
 import { wait } from '../src/lib/clock';
 import type { InsertResult } from '../src/messaging/protocol';
 import { listen } from '../src/messaging/receive';
@@ -30,7 +31,7 @@ const report = (error: unknown) => console.error('Bedrock could not start', erro
 export default defineBackground(() => {
   const begin = (trigger: 'toolbar' | 'command' | 'menu', tab: { id?: number; windowId: number; url?: string }, frameId = 0) => {
     const { id: tabId, windowId, url } = tab;
-    if (tabId === undefined) return;
+    if (tabId === undefined || isOurWindow(url)) return;
     // The toolbar button on any other page only opens the panel, with the text in it
     const go = trigger !== 'toolbar' || (url !== undefined && siteOf(url) !== null);
     start(trigger, windowId, () => captureFrom({ tabId, windowId, frameId, url }, go)).catch(report);

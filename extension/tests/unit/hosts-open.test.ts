@@ -3,6 +3,7 @@ import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { detectCapabilities } from '../../src/hosts/capabilities';
 import { openPanel } from '../../src/hosts/openPanel';
 import { panelIsReady } from '../../src/hosts/ready';
+import { isOurWindow, openWindow } from '../../src/hosts/window';
 
 /** Gives the test browser the functions of a real one. */
 function browserWith(apis: Record<string, unknown>) {
@@ -74,6 +75,38 @@ describe('which panel opens', () => {
       Object.assign(fakeBrowser, { windows: real });
     }
     expect(create).toHaveBeenCalledOnce();
+  });
+});
+
+describe('the small window', () => {
+  const page = (windowId: number) => fakeBrowser.runtime.getURL(`/window.html?for=${windowId}` as never);
+  const tabs = (...open: object[]) => vi.spyOn(fakeBrowser.tabs, 'query').mockResolvedValue(open as never);
+
+  it.each(['url', 'pendingUrl'])('there is one for each browser window: the open one comes to the front (%s)', async (name) => {
+    const create = windows();
+    const update = vi.spyOn(fakeBrowser.windows, 'update').mockResolvedValue({} as never);
+    const activate = vi.spyOn(fakeBrowser.tabs, 'update').mockResolvedValue({} as never);
+    tabs({ id: 1, windowId: 3 }, { id: 5, windowId: 9, [name]: page(3) });
+    await openWindow(3);
+    expect(create).not.toHaveBeenCalled();
+    expect(activate).toHaveBeenCalledExactlyOnceWith(5, { active: true });
+    expect(update).toHaveBeenCalledExactlyOnceWith(9, { focused: true });
+    await openWindow(33);
+    expect(create).toHaveBeenCalledOnce();
+  });
+
+  it('pressing the shortcut twice opens one', async () => {
+    const create = windows();
+    tabs();
+    await Promise.all([openWindow(3), openWindow(3), openWindow(4)]);
+    expect(create).toHaveBeenCalledTimes(2);
+    await openWindow(3);
+    expect(create).toHaveBeenCalledTimes(3);
+  });
+
+  it('knows its own address', () => {
+    expect(isOurWindow(page(3))).toBe(true);
+    for (const other of [undefined, '', 'https://example.org/window.html?for=3', fakeBrowser.runtime.getURL('/options.html' as never)]) expect(isOurWindow(other)).toBe(false);
   });
 });
 

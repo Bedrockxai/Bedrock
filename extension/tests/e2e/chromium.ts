@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { test as base, chromium, type BrowserContext, type CDPSession, type Page, type Worker } from '@playwright/test';
+import { expect, test as base, chromium, type BrowserContext, type CDPSession, type Page, type Worker } from '@playwright/test';
 import { ORIGIN } from './server.ts';
 
 interface Reply {
@@ -108,28 +108,48 @@ export interface Extension {
   openSite(path: string, box: string, text: string): Promise<Page>;
   /** Closes the side panel and forgets drafts, settings and recent prompts. */
   forget(): Promise<void>;
+  /** Everything the extension has written down, as text. */
+  stored(): Promise<string>;
   /** Runs next to our own script in this page, with exactly its rights. */
   asContentScript<T>(page: Page, fn: () => Promise<T>): Promise<T>;
   /** The browser does this by itself after half a minute without work. */
   stopWorker(): Promise<void>;
+  /** Loads the extension again while pages are open, as after an update. */
+  update(): Promise<void>;
+  /** The person removes the extension while pages are open. */
+  uninstall(): Promise<void>;
   sidePanel(): Promise<SidePanel>;
   sidePanelOpen(): Promise<boolean>;
   closeSidePanel(): Promise<void>;
 }
 
-export async function launch(build = '.output/chrome-mv3-test', options: { scheme?: 'dark' | 'light'; reducedMotion?: 'reduce' } = {}): Promise<Extension & { close(): Promise<void> }> {
+interface Options {
+  scheme?: 'dark' | 'light';
+  reducedMotion?: 'reduce';
+  args?: string[];
+  /** The browser that is installed here, with an empty profile of its own. */
+  channel?: 'chrome' | 'msedge';
+  /** Pages are as large as their window. Otherwise Playwright holds them at one size. */
+  realWindows?: boolean;
+}
+
+export async function launch(build = '.output/chrome-mv3-test', options: Options = {}): Promise<Extension & { close(): Promise<void> }> {
   const path = resolve(build);
   const profile = mkdtempSync(join(tmpdir(), 'bedrock-chromium-'));
   const context = await chromium.launchPersistentContext(profile, {
-    channel: 'chromium',
+    channel: options.channel ?? 'chromium',
     headless: true,
     colorScheme: options.scheme ?? 'dark',
     ...(options.reducedMotion ? { reducedMotion: options.reducedMotion } : {}),
-    args: [`--disable-extensions-except=${path}`, `--load-extension=${path}`, '--enable-unsafe-extension-debugging'],
+    ...(options.realWindows ? { viewport: null } : {}),
+    // Chrome and Edge do not take an extension from the command line any more, only from a tool that is connected
+    args: [...(options.channel ? [] : [`--disable-extensions-except=${path}`, `--load-extension=${path}`]), '--enable-unsafe-extension-debugging', ...(options.realWindows ? ['--screen-info={1920x1080}', '--window-size=1280,900'] : []), ...(options.args ?? [])],
+    ...(options.channel ? { ignoreDefaultArgs: ['--disable-extensions'] } : {}),
   });
   const browser = context.browser();
   if (!browser) throw new Error('No browser object');
   const root = await browser.newBrowserCDPSession();
+  if (options.channel) await root.send('Extensions.loadUnpacked', { path });
   const worker = async () => context.serviceWorkers()[0] ?? context.waitForEvent('serviceworker');
   const id = new URL((await worker()).url()).host;
   const targets = async () => (await root.send('Target.getTargets', { filter: [{}] })).targetInfos;
@@ -169,6 +189,12 @@ export async function launch(build = '.output/chrome-mv3-test', options: { schem
         await Promise.all([chrome.storage.local.clear(), chrome.storage.session.clear()]);
       });
     },
+    async stored() {
+      return (await worker()).evaluate(async () => {
+        const { chrome } = globalThis as unknown as { chrome: { storage: Record<'local' | 'session', { get(keys: null): Promise<object> }> } };
+        return JSON.stringify([await chrome.storage.local.get(null), await chrome.storage.session.get(null)]);
+      });
+    },
     async asContentScript<T>(page: Page, fn: () => Promise<T>) {
       const session = await context.newCDPSession(page);
       const worlds: { id: number; origin: string }[] = [];
@@ -191,6 +217,14 @@ export async function launch(build = '.output/chrome-mv3-test', options: { schem
         await new Promise((done) => setTimeout(done, 30));
       }
     },
+    async update() {
+      const next = context.waitForEvent('serviceworker');
+      await root.send('Extensions.loadUnpacked', { path });
+      await next;
+    },
+    async uninstall() {
+      await root.send('Extensions.uninstall', { id });
+    },
     async clickToolbarButton(page) {
       const session = await context.newCDPSession(page);
       const { targetInfo } = await session.send('Target.getTargetInfo');
@@ -202,7 +236,10 @@ export async function launch(build = '.output/chrome-mv3-test', options: { schem
     sidePanelOpen: async () => Boolean(await panelTarget()),
     async closeSidePanel() {
       for (let target = await panelTarget(); target; target = await panelTarget()) {
-        await root.send('Target.closeTarget', { targetId: target.targetId });
+        // It may have closed by itself, together with its window
+        await root.send('Target.closeTarget', { targetId: target.targetId }).catch((error: unknown) => {
+          if (!String(error).includes('No target with given id')) throw error;
+        });
         await new Promise((done) => setTimeout(done, 50));
       }
     },
@@ -225,6 +262,57 @@ export async function launch(build = '.output/chrome-mv3-test', options: { schem
   return extension;
 }
 
+interface Node {
+  nodeName: string;
+  backendNodeId: number;
+  children?: Node[];
+  shadowRoots?: Node[];
+}
+const find = (node: Node, name: string): Node | undefined => (node.nodeName === name ? node : [...(node.shadowRoots ?? []), ...(node.children ?? [])].map((n) => find(n, name)).find(Boolean));
+
+/** Asks our button in the page. A page cannot look into it, but the browser's own tools can. */
+export async function inButton<T>(page: Page, fn: (button: HTMLElement) => T): Promise<T> {
+  const session = await page.context().newCDPSession(page);
+  try {
+    const host = find((await session.send('DOM.getDocument', { depth: -1, pierce: true })).root, 'BEDROCK-BUTTON');
+    const button = host && find(host, 'BUTTON');
+    if (!button) throw new Error('There is no button in the page');
+    const { object } = await session.send('DOM.resolveNode', { backendNodeId: button.backendNodeId });
+    const { result } = await session.send('Runtime.callFunctionOn', { objectId: object.objectId!, functionDeclaration: `function () { return (${fn.toString()})(this); }`, returnByValue: true });
+    return result.value as T;
+  } finally {
+    await session.detach();
+  }
+}
+
+const shownAt = () => {
+  const host = document.querySelector<HTMLElement>('bedrock-button');
+  const r = host?.getBoundingClientRect();
+  return host?.style.visibility === 'visible' && r ? { x: r.x, y: r.y } : null;
+};
+/** Where the button is, once it is there. */
+export async function buttonAt(page: Page): Promise<{ x: number; y: number }> {
+  await expect.poll(() => page.evaluate(shownAt), { message: 'the button in the page' }).not.toBeNull();
+  return (await page.evaluate(shownAt))!;
+}
+export const noButton = (page: Page) => expect.poll(() => page.evaluate(shownAt), { message: 'no button in the page' }).toBeNull();
+export async function pressButton(page: Page, button: 'left' | 'right' = 'left') {
+  const { x, y } = await buttonAt(page);
+  await page.mouse.click(x + 16, y + 16, { button });
+}
+
+/** One of our test pages at an address that counts as one of the five sites. */
+export async function onSite(extension: Extension, path: string, words = ''): Promise<Page> {
+  const page = await extension.context.newPage();
+  await page.goto(`${ORIGIN}/site/${path}`);
+  await buttonAt(page);
+  if (words) {
+    await page.getByRole('textbox').first().click();
+    await page.keyboard.type(words);
+  }
+  return page;
+}
+
 /** One browser for all tests of a file. */
 export const test = base.extend<object, { extension: Extension }>({
   extension: [
@@ -234,7 +322,8 @@ export const test = base.extend<object, { extension: Extension }>({
       await use(extension);
       await extension.close();
     },
-    { scope: 'worker' },
+    // On a busy machine the browser needs long to start and to close, and both count here
+    { scope: 'worker', timeout: 150_000 },
   ],
 });
 export { expect } from '@playwright/test';

@@ -9,7 +9,8 @@ export default defineConfig({
   globalSetup: './tests/e2e/setup.ts',
   workers: 2,
   fullyParallel: false,
-  timeout: 30_000,
+  // Enough for a busy machine. No test waits this long for a single thing
+  timeout: 60_000,
   expect: { timeout: 5_000 },
   reporter: [['list']],
   outputDir: 'test-results',

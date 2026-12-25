@@ -2,11 +2,13 @@
 //   (nothing)     the four versions for the stores
 //   --test        those and the versions that the browser tests load
 //   --only-test   only the versions that the browser tests load
+//   --check       only the versions with which a person tries real sites (docs/TEST_MATRIX.md)
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const STORE = ['chrome', 'edge', 'firefox', 'safari'].map((browser) => [browser]);
 const TEST = ['chrome', 'firefox'].map((browser) => [browser, 'test']);
+const CHECK = ['chrome', 'firefox'].map((browser) => [browser, 'check']);
 
 const [first, browser, mode] = process.argv.slice(2);
 if (first === '--one') {
@@ -19,12 +21,12 @@ if (first === '--one') {
 }
 
 const args = process.argv.slice(2);
-const wrong = args.filter((a) => !['--test', '--only-test'].includes(a));
+const wrong = args.filter((a) => !['--test', '--only-test', '--check'].includes(a));
 if (wrong.length) {
   console.error(`Unknown option: ${wrong.join(' ')}`);
   process.exit(1);
 }
-const jobs = args.includes('--only-test') ? TEST : args.includes('--test') ? [...STORE, ...TEST] : STORE;
+const jobs = args.includes('--check') ? CHECK : args.includes('--only-test') ? TEST : args.includes('--test') ? [...STORE, ...TEST] : STORE;
 
 /** Each build has a process of its own, because WXT keeps its settings for the whole process. */
 function run([name, kind]) {

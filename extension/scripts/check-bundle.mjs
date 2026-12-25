@@ -12,6 +12,7 @@ const FORBIDDEN = [
   ['a source map', /sourceMappingURL=/],
   ['an address on this machine', /127\.0\.0\.1|localhost/],
   ['the test build', /tests\/|mock-api|__TEST_BUILD__/],
+  ['the check of real sites', /check\.html|checker\.js|check build/i],
 ];
 
 let bad = 0;

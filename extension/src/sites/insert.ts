@@ -70,6 +70,7 @@ async function writeRich(field: HTMLElement, text: string): Promise<InsertResult
 async function replace(field: HTMLElement, text: string, way: Way): Promise<boolean> {
   await selectAll(field);
   const doc = field.ownerDocument;
+  let taken = true;
   if (!text) {
     // Editors with their own copy listen to this event. The others get the command.
     field.dispatchEvent(new InputEvent('beforeinput', { inputType: 'deleteContentBackward', bubbles: true, cancelable: true }));
@@ -78,9 +79,36 @@ async function replace(field: HTMLElement, text: string, way: Way): Promise<bool
     // Marked as outdated, but there is no other way to type into an editor, and every browser has it
     doc.execCommand('insertText', false, text);
   } else {
-    field.dispatchEvent(pasteOf(text));
+    // An editor that takes a paste keeps the browser from pasting as well. Where nobody takes the first piece, nothing has happened
+    for (const piece of piecesOf(text)) {
+      taken = !field.dispatchEvent(pasteOf(piece));
+      if (!taken) break;
+    }
   }
-  return settled(field, text);
+  return settled(field, text, taken ? 1000 : 300);
+}
+
+/**
+ * Some chats turn a long paste into an attached file. v0 does it from about 1,500 characters or 25 lines (measured on
+ * 2026-12-25). So a long text goes in as many small pastes right after each other, each at the end of the last one.
+ * ProseMirror also makes one line break of several in the same paste, so an empty line is always cut in two.
+ */
+const PIECE = { characters: 600, lines: 8 };
+
+export function piecesOf(text: string): string[] {
+  const pieces: string[] = [];
+  let start = 0;
+  let breaks = 0;
+  for (let end = 1; end <= text.length; end++) {
+    if (text[end - 1] === '\n') breaks++;
+    const full = end - start >= PIECE.characters || breaks >= PIECE.lines || (text[end - 1] === '\n' && text[end] === '\n');
+    // The two halves of one sign stay together, otherwise both would be lost
+    if (end < text.length && (!full || /[\udc00-\udfff]/.test(text[end] ?? ''))) continue;
+    pieces.push(text.slice(start, end));
+    start = end;
+    breaks = 0;
+  }
+  return pieces;
 }
 
 /** A paste of our own. The real clipboard is not read and not changed. */
@@ -94,39 +122,52 @@ function pasteOf(text: string): ClipboardEvent {
   return new ClipboardEvent('paste', older);
 }
 
-/** Selects what is in this box and nothing else on the page, and gives the editor time to notice. */
+/**
+ * Selects what is in this box and nothing else on the page. An editor learns about it from the browser's report, and a
+ * busy browser reports late. Without the report the new text would go behind the old one (seen in v0 with Firefox).
+ */
 async function selectAll(field: HTMLElement) {
   const doc = field.ownerDocument;
   field.focus({ preventScroll: true });
   const selection = doc.getSelection();
   if (!selection) return;
-  const noticed = new Promise<void>((done) => doc.addEventListener('selectionchange', () => done(), { once: true }));
-  const range = doc.createRange();
-  range.selectNodeContents(field);
-  selection.removeAllRanges();
-  selection.addRange(range);
-  await Promise.race([noticed, wait(50)]);
-  await tick();
+  // Some editors put their own cursor back once, for example right after they get the focus
+  for (let tries = 0; tries < 3; tries++) {
+    const reported = new Promise<void>((done) => doc.addEventListener('selectionchange', () => done(), { once: true }));
+    const range = doc.createRange();
+    range.selectNodeContents(field);
+    selection.removeAllRanges();
+    selection.addRange(range);
+    await Promise.race([reported, wait(1000)]);
+    await tick();
+    if (!selection.isCollapsed || !hasText(field)) return;
+  }
 }
 
 /** Editors update the page at once or a moment later. */
-async function settled(field: HTMLElement, text: string): Promise<boolean> {
+async function settled(field: HTMLElement, text: string, patience: number): Promise<boolean> {
   const started = now();
   await tick();
   for (let pause = 10; ; pause *= 2) {
-    if (looksInserted(readField(field), text)) return true;
-    if (now() - started > 300) return false;
+    const found = readField(field);
+    if (looksInserted(found, text)) return true;
+    // Every character is there and only the lines are gone. Waiting does not bring them back
+    if (now() - started > patience || squash(found) === squash(text)) return false;
     await wait(pause);
   }
 }
 
 const squash = (text: string) => tidy(text).replace(/\s+/g, '');
+const lines = (text: string) => text.split('\n').filter((line) => /\S/.test(line)).length;
 
 /**
  * Whether the box now holds the text. Editors may show it in their own way, for example a list instead of dashes, so for
- * long texts the start, the end and the length decide.
+ * long texts the start, the end and the length decide. The lines have to be there as well: an editor that knows no line
+ * breaks makes spaces of them (seen in v0 with Firefox). Empty lines may go, because paragraphs often have a distance of
+ * their own, and a few signs that only draw a table or a line.
  */
 export function looksInserted(found: string, wanted: string): boolean {
+  if (lines(found) < lines(wanted) * 0.8) return false;
   const a = squash(found);
   const b = squash(wanted);
   if (a === b) return true;

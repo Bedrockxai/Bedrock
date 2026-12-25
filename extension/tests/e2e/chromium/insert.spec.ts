@@ -1,6 +1,6 @@
 import type { Capture, InsertResult } from '../../../src/messaging/protocol.ts';
 import { expect, test, type SidePanel } from '../chromium.ts';
-import { asModel, EDITORS, IDEA, PROMPT } from '../samples.ts';
+import { asModel, EDITORS, IDEA, pageOf, PROMPT } from '../samples.ts';
 import { ORIGIN } from '../server.ts';
 
 const read = async (panel: SidePanel) => (await panel.ask<{ capture: Capture }>({ type: 'panel/capture' })).capture;
@@ -10,7 +10,7 @@ const sent = () => [window.report.sends, window.report.enters, window.report.sub
 for (const editor of EDITORS) {
   test(`${editor}: a long prompt goes in unchanged, comes out again, and is never sent`, async ({ extension }) => {
     const page = await extension.context.newPage();
-    await page.goto(`${ORIGIN}/pages/${editor}.html`);
+    await page.goto(ORIGIN + pageOf(editor));
     await page.getByLabel('Message').click();
     await page.keyboard.type(IDEA);
     expect(await page.evaluate(text)).toBe(IDEA);
@@ -33,7 +33,7 @@ for (const editor of EDITORS) {
 
   test(`${editor}: text that changed is only replaced when the person says so, and undo works from an empty box`, async ({ extension }) => {
     const page = await extension.context.newPage();
-    await page.goto(`${ORIGIN}/pages/${editor}.html`);
+    await page.goto(ORIGIN + pageOf(editor));
     await page.getByLabel('Message').click();
     await extension.clickToolbarButton(page);
     const panel = await extension.sidePanel();

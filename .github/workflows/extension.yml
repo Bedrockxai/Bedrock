@@ -1,0 +1,127 @@
+name: Bedrock Browser Extension
+
+# Checks and packages the browser extension (extension/**). It publishes nothing and knows no store keys:
+# sending a package to a store is done by hand (extension/docs/STORE_LISTING.md).
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'extension/**'
+      - '.github/workflows/extension.yml'
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'extension/**'
+      - '.github/workflows/extension.yml'
+  workflow_dispatch:
+
+# Read-only token: this workflow never writes to the repository
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: extension
+
+jobs:
+  check:
+    name: Lint, types, unit tests, sizes, bundle
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24.14.0
+          cache: npm
+          cache-dependency-path: extension/package-lock.json
+      - run: npm ci --ignore-scripts
+      - name: Secret scan
+        working-directory: .
+        run: node scripts/scan-secrets.js
+      - run: node scripts/check.mjs --quick
+
+  e2e:
+    name: Browser tests in Chromium
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24.14.0
+          cache: npm
+          cache-dependency-path: extension/package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/build-all.mjs --only-test
+      - run: node scripts/build-pages.mjs
+      - run: npx playwright test --project=chromium --workers=2
+
+  # The machine that Mozilla's reviewers use: Ubuntu 24.04 on ARM64 with Node 24.14.0. So their build gives the same files
+  packages:
+    name: Packages for the stores
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24.14.0
+          cache: npm
+          cache-dependency-path: extension/package-lock.json
+      - run: npm ci --ignore-scripts
+      - name: Zip, then build again from the source zip and compare
+        run: node scripts/package.mjs --verify
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: bedrock-extension-packages
+          path: extension/.output/*.zip
+          if-no-files-found: error
+
+  firefox-lint:
+    name: Mozilla's own check of the Firefox package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24.14.0
+          cache: npm
+          cache-dependency-path: extension/package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npm run build:firefox
+      # Not in package.json: it brings hundreds of packages that nothing else needs
+      - run: npx --yes web-ext@10.10.0 lint --source-dir .output/firefox-mv3
+
+  safari-compile:
+    name: Safari compiles, unsigned
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24.14.0
+          cache: npm
+          cache-dependency-path: extension/package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npm run build:safari
+      - name: Make an Xcode project
+        # Xcode renamed the tool. Older versions only know the second name
+        run: |
+          tool=safari-web-extension-packager
+          xcrun --find "$tool" >/dev/null 2>&1 || tool=safari-web-extension-converter
+          xcrun "$tool" .output/safari-mv3 \
+            --project-location "$RUNNER_TEMP/safari" \
+            --app-name Bedrock \
+            --bundle-identifier com.bedrockxai.extension \
+            --swift --macos-only --copy-resources --no-open --no-prompt --force
+      - name: Compile without a signature
+        run: |
+          project=$(find "$RUNNER_TEMP/safari" -name '*.xcodeproj' -maxdepth 3 | head -n 1)
+          test -n "$project"
+          xcodebuild -project "$project" -alltargets -configuration Release \
+            SYMROOT="$RUNNER_TEMP/build" OBJROOT="$RUNNER_TEMP/build" CODE_SIGNING_ALLOWED=NO build

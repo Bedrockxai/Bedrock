@@ -36,6 +36,8 @@ export default defineConfig({
     // Source maps never go into a package (docs/SECURITY_REVIEW.md)
     build: { sourcemap: false },
   }),
+  // For the stores (scripts/package.mjs). Mozilla gets the source as well: all that a build needs, and nothing else
+  zip: { name: 'bedrock', excludeSources: ['tests/**', 'docs/screens/**', 'docs/store/**', 'HANDOFF.md', 'coverage/**', 'test-results/**', '**/*.log'] },
   hooks: {
     // The browser tests have pages of their own that count as one of the five sites
     'build:manifestGenerated': ({ config }, manifest) => {

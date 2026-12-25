@@ -1,5 +1,5 @@
 import { expect, test } from '../chromium.ts';
-import { axe, settled, tooWide } from '../inPage.ts';
+import { axe, settled, tooWide, wrongWay } from '../inPage.ts';
 import { show, STATES } from '../states.ts';
 
 test.describe.configure({ mode: 'parallel' });
@@ -17,6 +17,7 @@ for (const [i, state] of STATES.entries()) {
     const page = await extension.context.newPage();
     await page.setViewportSize({ width: 400, height: 760 });
     await show(page, extension.id, state, 5000 + i);
+    expect(await page.evaluate(wrongWay), 'words that start on the wrong side').toEqual([]);
     for (const { text, ...size } of SIZES) {
       await page.setViewportSize(size);
       await page.evaluate((t) => (document.documentElement.dataset.text = t), text);

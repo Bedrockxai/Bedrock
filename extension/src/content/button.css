@@ -17,6 +17,12 @@
   cursor: pointer;
   transition: border-color 120ms, transform 120ms;
 }
+.button span {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+}
 .button:hover {
   border-color: rgb(124 219 203 / 0.6);
 }

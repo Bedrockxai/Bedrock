@@ -33,7 +33,7 @@ describe('the button in the page', () => {
   it('has a name for screen readers and as a tip', () => {
     expect(outer.write).toBe('Write this with Bedrock');
     expect(button().getAttribute('aria-label')).toBe(outer.write);
-    expect(button().title).toBe(outer.write);
+    expect(button().querySelector('span')?.title).toBe(outer.write);
     for (const svg of root.querySelectorAll('svg')) expect(svg.getAttribute('aria-hidden')).toBe('true');
   });
 

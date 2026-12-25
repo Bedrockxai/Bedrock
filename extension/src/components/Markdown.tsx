@@ -1,4 +1,5 @@
 import { memo, useMemo } from 'react';
+import { directionOf } from '../lib/direction';
 import { blocksOf, kindOf } from '../lib/reader';
 import { en } from '../strings/en';
 import type { Block } from '../vendor/markdown';
@@ -39,7 +40,7 @@ function Item({ mark, text, lead, task, depth }: Piece<'item'>) {
 function Table({ rows }: { rows: string[][] }) {
   const [head = [], ...rest] = rows;
   return (
-    <div className="cards overflow-x-auto rounded-2xl bg-card [container-type:inline-size]">
+    <div dir={directionOf(rows.flat().join(' '))} className="cards overflow-x-auto rounded-2xl bg-card [container-type:inline-size]">
       <table className="w-full border-collapse text-start text-muted">
         <thead className="bg-raised">
           <tr>
@@ -81,7 +82,7 @@ function View({ block: b, onCopy, depth }: { block: Block; onCopy: Props['onCopy
       return <Item {...b} />;
     case 'quote':
       return (
-        <blockquote dir="auto" className={`border-s-[3px] ps-3.5 ${!b.note ? 'border-deep text-sub' : b.note === 'warning' || b.note === 'caution' ? 'border-warn' : 'border-accent'}`}>
+        <blockquote dir={directionOf(b.text)} className={`border-s-[3px] ps-3.5 ${!b.note ? 'border-deep text-sub' : b.note === 'warning' || b.note === 'caution' ? 'border-warn' : 'border-accent'}`}>
           {b.note && <p className={`text-muted font-medium ${b.note === 'warning' || b.note === 'caution' ? 'text-warn' : 'text-accent'}`}>{en.answer.notes[b.note]}</p>}
           <Blocks text={b.text} onCopy={onCopy} depth={depth + 1} />
         </blockquote>
@@ -150,10 +151,10 @@ function Blocks({ text, onCopy, depth }: Props & { depth: number }) {
 }
 
 /** Text from an AI. It only ever becomes text, headings, lists and tables: never HTML, never a picture. */
-export function Markdown({ text, onCopy }: Props) {
+export const Markdown = memo(function Markdown({ text, onCopy }: Props) {
   return (
     <div className="text-body text-text [overflow-wrap:anywhere]">
       <Blocks text={text} onCopy={onCopy} depth={0} />
     </div>
   );
-}
+});

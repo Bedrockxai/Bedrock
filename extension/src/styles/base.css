@@ -122,6 +122,13 @@
   animation: breathe 1.6s ease-in-out infinite !important;
 }
 
+/* With a contrast theme the person has chosen the colours. An icon in one of ours could vanish on their background */
+@media (forced-colors: active) {
+  svg {
+    color: inherit !important;
+  }
+}
+
 /* The app's field of dots. It leaves the middle free for what is written there. */
 .dots {
   background:
@@ -132,6 +139,11 @@
 /* A title and what belongs to it. When it scrolls into sight, the edges of the panel do not touch it. */
 [data-together] {
   scroll-margin-block: 1.25rem;
+}
+
+/* What has the focus must not hide behind the row that stays at the top of a prompt. */
+main:has(> .sticky) {
+  scroll-padding-top: 3.75rem;
 }
 
 /* A sheet is a real dialog: the browser keeps the focus in it, closes it with Escape and gives the focus back. */

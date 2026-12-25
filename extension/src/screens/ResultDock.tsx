@@ -8,6 +8,7 @@ import type { Deliver } from '../app/useDeliver';
 import { useSignIn } from '../app/useSignIn';
 import { Button } from '../components/Button';
 import { Composer } from '../components/Composer';
+import { Hint } from '../components/IconButton';
 import { Notice } from '../components/Notice';
 import { useBriefly, useClock } from '../lib/hooks';
 import { en } from '../strings/en';
@@ -100,14 +101,15 @@ export function ResultDock({ flow, deliver }: { flow: Flow; deliver: Deliver }) 
             <button
               type="button"
               aria-label={en.result.cancelChange}
-              title={en.result.cancelChange}
               onClick={() => {
                 panel.send({ type: 'cancel' });
                 box.current?.focus();
               }}
-              className="relative grid size-9 shrink-0 place-items-center rounded-full bg-accent text-on-accent before:absolute before:-inset-1 before:content-['']"
+              className="relative size-9 shrink-0 rounded-full bg-accent text-on-accent before:absolute before:-inset-1 before:content-['']"
             >
-              <Square size={13} fill="currentColor" />
+              <Hint text={en.result.cancelChange}>
+                <Square size={13} fill="currentColor" />
+              </Hint>
             </button>
           )
         }

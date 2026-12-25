@@ -75,9 +75,9 @@ export function Sheet({ title, icon, body, onClose, children }: Props) {
             {body}
           </p>
         )}
-        <div className="min-h-0 overflow-y-auto px-2">{children}</div>
+        <div className="-my-1 min-h-0 scroll-py-1 overflow-y-auto px-2 py-1">{children}</div>
         {/* With the mouse the handle is for pulling. With the keyboard it is a way out, after everything else */}
-        <button type="button" aria-label={en.menu.close} onClick={onClose} className="pointer-events-none absolute inset-x-0 top-0 mx-auto grid h-6 w-14 place-items-center rounded-full">
+        <button type="button" aria-label={en.menu.close} onClick={onClose} className="pointer-events-none absolute inset-x-0 top-0 mx-auto grid h-6 w-14 place-items-center rounded-full -outline-offset-2">
           <span className="h-1 w-9 rounded-full border border-transparent bg-high" />
         </button>
       </div>

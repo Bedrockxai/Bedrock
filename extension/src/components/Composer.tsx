@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { ArrowUp } from 'lucide-react';
 import { takeFocus } from '../lib/focus';
+import { Hint } from './IconButton';
 
 interface Props {
   /** For people who cannot see the hint in the box. */
@@ -56,7 +57,15 @@ export function Composer({ label, placeholder, value, limit, sendLabel, onChange
 
   return (
     <div>
-      <div className="flex items-end gap-1 rounded-[1.375rem] border border-line bg-raised p-[0.4375rem] transition-colors duration-fast focus-within:border-mid">
+      <div
+        // Around the words there is a little room. A click there is meant for the box too
+        onMouseDown={(e) => {
+          if (e.target !== e.currentTarget) return;
+          e.preventDefault();
+          own.current?.focus();
+        }}
+        className="flex cursor-text items-end gap-1 rounded-[1.375rem] border border-line bg-raised p-[0.4375rem] transition-colors duration-fast focus-within:border-mid"
+      >
         <textarea
           ref={(element) => {
             own.current = element;
@@ -79,11 +88,12 @@ export function Composer({ label, placeholder, value, limit, sendLabel, onChange
           <button
             type="button"
             aria-label={sendLabel}
-            title={sendLabel}
             onClick={onSend}
-            className={`relative grid size-9 shrink-0 place-items-center rounded-full transition before:absolute before:-inset-1 before:content-[''] duration-fast ease-out active:scale-[0.94] ${count ? 'bg-accent text-on-accent hover:brightness-[1.06]' : 'bg-high text-sub'}`}
+            className={`relative size-9 shrink-0 rounded-full transition before:absolute before:-inset-1 before:content-[''] duration-fast ease-out active:scale-[0.94] ${count ? 'bg-accent text-on-accent hover:brightness-[1.06]' : 'bg-high text-sub'}`}
           >
-            <ArrowUp size={19} strokeWidth={2.4} />
+            <Hint text={sendLabel}>
+              <ArrowUp size={19} strokeWidth={2.4} />
+            </Hint>
           </button>
         )}
       </div>

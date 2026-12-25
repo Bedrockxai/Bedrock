@@ -138,4 +138,5 @@ A sheet from below instead of a drawer from the side, with only what the extensi
 - [interrupted.png](interrupted.png): the panel was closed while Bedrock was writing.
 - [error-provider.png](error-provider.png), [error-quota.png](error-quota.png), [result-problem.png](result-problem.png): something did not work. The idea, the answers and the prompt are always kept.
 - [result-stopped.png](result-stopped.png), [result-changed.png](result-changed.png), [result-changing.png](result-changing.png): a prompt that was stopped, one that was changed, and one that is being changed.
+- [question-right-to-left.png](question-right-to-left.png), [result-right-to-left.png](result-right-to-left.png): an idea in Arabic. Its words start on the right, and the buttons stay where they are.
 - [home-too-long.png](home-too-long.png), [home-ask-again.png](home-ask-again.png), [question-text-again.png](question-text-again.png): a text over the limit, an idea that was changed after the questions, and own words that are being changed.

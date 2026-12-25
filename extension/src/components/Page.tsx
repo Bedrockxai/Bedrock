@@ -19,7 +19,7 @@ export function Page({ top, dock, above, children, scroll }: Props) {
   return (
     <div className="mx-auto flex h-full max-w-[42rem] flex-col">
       {top}
-      <main ref={box} tabIndex={onlyScrolls ? 0 : undefined} className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden px-4 -outline-offset-2">
+      <main ref={box} tabIndex={onlyScrolls ? 0 : undefined} className="flex min-h-0 flex-1 scroll-py-2 flex-col overflow-y-auto overflow-x-hidden px-4 -outline-offset-2">
         {children}
       </main>
       <div className="relative z-10 shrink-0">

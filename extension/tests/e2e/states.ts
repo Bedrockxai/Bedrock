@@ -44,6 +44,28 @@ export const result = (more: Partial<Extract<Flow, { screen: 'result' }>> = {}):
   refusal: null,
   ...more,
 });
+/** Somebody who writes from right to left. The panel's own words stay English, so both directions are on one screen. */
+const ARABIC = {
+  idea: 'تطبيق يذكرني بسقي نباتاتي',
+  questions: [{ id: 'q1', text: 'أين تريد استخدام التطبيق؟', kind: 'one', options: ['على هاتفي', 'في المتصفح', 'بوت صغير في Telegram', UNSURE] }] as Question[],
+  answers: { q1: 'على هاتفي' },
+};
+const ARABIC_PROMPT = `# تطبيق العناية بالنباتات
+
+## الهدف
+تطبيق هاتف يذكرني بسقي نباتاتي في الوقت المناسب.
+
+## الميزات
+- **التذكير:** إشعار واحد في اليوم كحد أقصى.
+- **الصور:** صورة لكل نبتة.
+1. ابدأ بالشاشة الرئيسية.
+
+> استخدم \`React Native\` مع SQLite.
+
+| الشاشة | المحتوى |
+|---|---|
+| الرئيسية | قائمة النباتات |
+`;
 const failed = (code: ErrorCode, more: object = {}): Flow => ({ screen: 'error', from: { screen: 'writing', ...asked, partial: '', checking: false, stalled: false }, error: { code, ...more } });
 
 export const FIELD = '0d9c7f5a-3d62-4f0e-8a41-6c1b2f3e4d5a';
@@ -122,6 +144,8 @@ export const STATES: State[] = [
   { name: 'error-provider', flow: failed('PROVIDER_DOWN') },
   { name: 'error-quota', flow: failed('QUOTA', { plans: true }) },
   { name: 'sign-in', flow: failed('SIGNED_OUT') },
+  { name: 'question-right-to-left', flow: { ...question(0), ...ARABIC } as Flow },
+  { name: 'result-right-to-left', flow: result({ ...ARABIC, prompt: ARABIC_PROMPT }), target: true },
   { name: 'export', flow: result(), act: open('Export', 'Export') },
   { name: 'recent', act: recent },
   {

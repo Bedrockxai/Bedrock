@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useDeferredValue, useEffect, useRef, useState } from 'react';
 import { ArrowDown } from 'lucide-react';
 import type { FlowOf } from '../app/state';
 import { useApp } from '../app/useApp';
 import { useDeliver } from '../app/useDeliver';
 import { Bubble } from '../components/Bubble';
+import { Hint } from '../components/IconButton';
 import { Markdown } from '../components/Markdown';
 import { Notice } from '../components/Notice';
 import { Status } from '../components/Status';
@@ -32,7 +33,9 @@ export function Answer({ flow }: { flow: FlowOf<'writing' | 'result' | 'refining
   const [plain, setPlain] = useState(false);
   const writing = flow.screen === 'writing';
   const text = writing ? flow.partial : flow.prompt;
-  const { away, jump } = useFollow(scroll, writing, text);
+  // Drawing a lot of new text takes a moment, so it is done in small steps, and a click never has to wait for it
+  const shown = useDeferredValue(text);
+  const { away, jump } = useFollow(scroll, writing, shown);
   const deliver = useDeliver(text, flow.idea);
   const copyPart = useRef(deliver.copyText);
 
@@ -66,8 +69,10 @@ export function Answer({ flow }: { flow: FlowOf<'writing' | 'result' | 'refining
                 <Notice text={en.writing.stalled} action={{ label: en.writing.again, run: () => panel.send({ type: 'again' }) }} />
               </div>
             )}
-            <button type="button" aria-label={en.writing.stop} title={en.writing.stop} onClick={() => panel.stop()} className="grid size-[3.25rem] place-items-center rounded-full bg-accent transition duration-fast ease-out hover:brightness-[1.06] active:scale-[0.96]">
-              <span className="size-3.5 rounded bg-on-accent" />
+            <button type="button" aria-label={en.writing.stop} onClick={() => panel.stop()} className="size-[3.25rem] rounded-full bg-accent transition duration-fast ease-out hover:brightness-[1.06] active:scale-[0.96]">
+              <Hint text={en.writing.stop}>
+                <span className="size-3.5 rounded bg-on-accent forced-colors:bg-[ButtonText]" />
+              </Hint>
             </button>
           </div>
         ) : (
@@ -78,12 +83,12 @@ export function Answer({ flow }: { flow: FlowOf<'writing' | 'result' | 'refining
       <Title key={writing ? 'writing' : 'result'} hidden>
         {writing ? en.writing.title : en.result.title}
       </Title>
-      <div className="sticky top-0 z-10 -mx-4 flex min-h-12 shrink-0 items-center bg-bg px-4">
+      <div className="sticky top-0 z-10 -mx-4 flex min-h-[3.25rem] shrink-0 items-center bg-bg px-4">
         {writing ? <Progress flow={flow} /> : flow.screen === 'refining' ? <Status text={en.result.changing} detail={en.result.changingDetail} /> : <ResultTools flow={flow} deliver={deliver} plain={plain} onPlain={setPlain} />}
       </div>
-      <div className="space-y-5 pb-4 pt-2">
+      <div className="space-y-5 pb-4 pt-1">
         <Bubble text={flow.idea} lines="line-clamp-3" />
-        {plain && !writing ? <pre className="whitespace-pre-wrap font-mono text-small text-text [overflow-wrap:anywhere]">{text}</pre> : <Markdown text={text} onCopy={copyPart.current} />}
+        {plain && !writing ? <pre className="whitespace-pre-wrap font-mono text-small text-text [overflow-wrap:anywhere]">{shown}</pre> : <Markdown text={shown} onCopy={copyPart.current} />}
       </div>
     </Frame>
   );

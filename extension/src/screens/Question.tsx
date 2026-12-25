@@ -95,7 +95,7 @@ export function Question({ flow: { idea, mode, questions, answers, index, return
       dock={
         <>
           <div className="flex items-center justify-between pb-1">
-            <Button kind="quiet" className="-ms-3.5" onClick={() => panel.send({ type: 'back' })}>
+            <Button kind="quiet" className="-ms-3 !px-3" onClick={() => panel.send({ type: 'back' })}>
               {en.question.back}
             </Button>
             {onward ? (
@@ -103,7 +103,7 @@ export function Question({ flow: { idea, mode, questions, answers, index, return
                 {returnTo === 'review' ? en.question.done : last ? en.question.last : en.question.next}
               </Button>
             ) : (
-              <Button kind="quiet" className="-me-3.5" onClick={() => panel.send({ type: 'skip' })}>
+              <Button kind="quiet" className="-me-3 !px-3" onClick={() => panel.send({ type: 'skip' })}>
                 {en.question.skip}
               </Button>
             )}
@@ -130,7 +130,10 @@ export function Question({ flow: { idea, mode, questions, answers, index, return
         <div data-together className="animate-rise">
           <div onKeyDown={(e) => move(e, -1)}>
             <Title className="text-question">
-              <span className="sr-only">{en.question.count(index + 1, questions.length)}. </span>
+              {/* With a direction of its own it has no say in where the question starts */}
+              <span dir="ltr" className="sr-only">
+                {en.question.count(index + 1, questions.length)}.{' '}
+              </span>
               {question.text}
             </Title>
           </div>

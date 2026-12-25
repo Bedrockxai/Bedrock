@@ -34,6 +34,13 @@ describe('text from an AI', () => {
     expect(html('[mail](mailto:a@example.org)')).toContain('href="mailto:a@example.org"');
   });
 
+  it('runs in the direction of its words, also a quote and a table', () => {
+    expect(html('> استخدم `SQLite`')).toContain('<blockquote dir="rtl"');
+    expect(html('> 1. Use SQLite, שלום')).toContain('<blockquote dir="ltr"');
+    expect(html('| שלום | x |\n|---|---|\n| a | b |')).toContain('<div dir="rtl" class="cards');
+    expect(html('| x | שלום |\n|---|---|\n| a | b |')).toContain('<div dir="ltr" class="cards');
+  });
+
   it('never becomes a picture', () => {
     expect(html('![a cat](https://example.org/cat.png)')).not.toMatch(/<img|url\(/);
   });

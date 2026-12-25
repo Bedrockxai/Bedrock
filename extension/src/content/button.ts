@@ -25,12 +25,16 @@ export function createButton({ onPress, onHide }: { onPress(): void; onHide(): v
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'button';
-  button.title = outer.write;
   button.setAttribute('aria-label', outer.write);
-  button.append(
+  // What the mouse shows stands on the pictures and not on the button, because screen readers would say it twice there
+  const hint = document.createElement('span');
+  hint.title = outer.write;
+  hint.setAttribute('aria-hidden', 'true');
+  hint.append(
     picture('mark', LOGO_BOX, ['path', { d: LOGO_PATH, fill: 'currentColor' }]),
     picture('wait', '0 0 24 24', ['circle', { cx: '12', cy: '12', r: '9', fill: 'none', stroke: 'currentColor', 'stroke-width': '3', opacity: '0.25' }], ['path', { d: 'M21 12a9 9 0 0 0-9-9', fill: 'none', stroke: 'currentColor', 'stroke-width': '3', 'stroke-linecap': 'round' }]),
   );
+  button.append(hint);
   root.append(button);
 
   let menu: HTMLElement | null = null;

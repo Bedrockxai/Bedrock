@@ -1,6 +1,9 @@
 /**
  * Takes a picture of every screen of the panel: node tests/e2e/pictures.ts
  * They go to docs/screens. The state "loading" and the others that move are taken while they move.
+ *
+ * With "forced", the browser chooses the colours as it does for people who have set a contrast theme in Windows. Those
+ * pictures go to test-results, to be looked at and thrown away.
  */
 import { mkdirSync } from 'node:fs';
 import { launch } from './chromium.ts';
@@ -9,7 +12,8 @@ import { settled } from './inPage.ts';
 import { startServer } from './server.ts';
 import { show, STATES } from './states.ts';
 
-const OUT = 'docs/screens';
+const forced = process.argv.includes('forced');
+const OUT = forced ? 'test-results/forced-colours' : 'docs/screens';
 /** The size of a side panel on a laptop. */
 const SIZE = { width: 400, height: 760 };
 /** The greeting, the ideas and the list of prompts follow the clock. So a new picture only differs where the screen does. */
@@ -34,6 +38,8 @@ try {
   }, NOW.getTime());
   for (const [i, state] of STATES.entries()) {
     await show(page, extension.id, state, 9000 + i, NOW.getTime());
+    // On every page anew, because Chromium remembers the wish but forgets the colours
+    if (forced) for (const forcedColors of ['none', 'active'] as const) await page.emulateMedia({ forcedColors, colorScheme: 'dark' });
     // Nothing under the mouse, and no words that only tell the stand-in server what to do
     await page.mouse.move(0, 0);
     await page.evaluate(() => {

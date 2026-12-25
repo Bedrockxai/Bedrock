@@ -1,0 +1,107 @@
+/* The page's own styles cannot get in here, and these cannot get out. */
+* {
+  box-sizing: border-box;
+}
+.button {
+  all: unset;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid rgb(255 255 255 / 0.08);
+  border-radius: 9px;
+  background: #111719;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.2), 0 3px 10px rgb(0 0 0 / 0.12);
+  color: #87d7b6;
+  cursor: pointer;
+  transition: border-color 120ms, transform 120ms;
+}
+.button:hover {
+  border-color: rgb(124 219 203 / 0.6);
+}
+.button:active {
+  transform: scale(0.98);
+}
+.button:focus-visible,
+.item:focus-visible {
+  outline: 2px solid #7cdbcb;
+  outline-offset: 2px;
+}
+svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+  opacity: 0.7;
+  transition: opacity 120ms;
+}
+.full svg,
+.button:hover svg {
+  opacity: 1;
+}
+.wait,
+.busy .mark {
+  display: none;
+}
+.busy .wait {
+  display: block;
+  opacity: 1;
+  animation: turn 800ms linear infinite;
+}
+.menu {
+  position: absolute;
+  padding: 4px;
+  border: 1px solid rgb(255 255 255 / 0.09);
+  border-radius: 14px;
+  background: #13191a;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.35);
+}
+.item {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 10px;
+  color: #f4f7f7;
+  font: 500 14px/20px system-ui, sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.item:hover {
+  background: #1d2526;
+}
+@keyframes turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@keyframes breathe {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .button {
+    transition: none;
+  }
+  .button:active {
+    transform: none;
+  }
+  .busy .wait {
+    animation: breathe 1.6s ease-in-out infinite;
+  }
+}
+@media (forced-colors: active) {
+  .button {
+    border-color: ButtonText;
+    color: ButtonText;
+  }
+}
+@media print {
+  .button,
+  .menu {
+    display: none;
+  }
+}

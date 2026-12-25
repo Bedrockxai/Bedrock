@@ -7,6 +7,7 @@ import { FieldRuntime } from '../src/sites/runtime';
 export default defineContentScript({
   registration: 'runtime',
   matches: [],
+  noScriptStartedPostMessage: true,
   main(ctx) {
     ctx.onInvalidated(serve(new FieldRuntime(generic)));
   },

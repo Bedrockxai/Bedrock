@@ -5,6 +5,7 @@ import { hearWebsite } from '../src/content/connect';
 export default defineContentScript({
   registration: 'runtime',
   matches: [],
+  noScriptStartedPostMessage: true,
   main(ctx) {
     ctx.onInvalidated(hearWebsite());
   },

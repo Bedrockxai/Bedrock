@@ -3,18 +3,23 @@ import { defineBackground } from 'wxt/utils/define-background';
 import { ApiError } from '../src/api/errors';
 import { accessToken, signOut } from '../src/auth/session';
 import { cancelSignIn, finishSignIn, startSignIn } from '../src/auth/signIn';
+import { CHECK_BUILD } from '../src/config';
 import { captureFrom, remember } from '../src/background/capture';
+import { showOnSites, startOnSites } from '../src/background/sites';
 import { start, whatFor } from '../src/background/start';
+import { closeDrawer, placeOf } from '../src/hosts/drawer';
 import { isOurWindow } from '../src/hosts/window';
 import { wait } from '../src/lib/clock';
 import type { InsertResult } from '../src/messaging/protocol';
 import { listen } from '../src/messaging/receive';
 import { MessageError, sendToExtension, sendToTab } from '../src/messaging/send';
 import { siteOf } from '../src/sites/hosts';
-import { dropDraft } from '../src/storage/drafts';
+import { dropDraft, dropOldDrafts } from '../src/storage/drafts';
+import { serveSession } from '../src/storage/items';
 import { dropTab, linkOf } from '../src/storage/links';
 import { migrate } from '../src/storage/migrations';
-import { en } from '../src/strings/en';
+import { onSettings, settings } from '../src/storage/settings';
+import { outer } from '../src/strings/en';
 
 const MENU = 'write-with-bedrock';
 const COMMAND = 'open-bedrock';
@@ -42,7 +47,7 @@ export default defineBackground(() => {
     if (tabId === undefined || isOurWindow(url)) return;
     // The toolbar button on any other page only opens the panel, with the text in it
     const go = trigger !== 'toolbar' || (url !== undefined && siteOf(url) !== null);
-    start(trigger, windowId, () => captureFrom({ tabId, windowId, frameId, url }, go)).catch(report);
+    start(trigger, { tabId, windowId }, () => captureFrom({ tabId, windowId, frameId, url }, go)).catch(report);
   };
 
   browser.action.onClicked.addListener((tab) => begin('toolbar', tab));
@@ -56,13 +61,19 @@ export default defineBackground(() => {
   });
 
   const addMenu = () => {
-    browser.contextMenus?.removeAll().then(() => browser.contextMenus.create({ id: MENU, title: en.menu.write, contexts: ['editable'] })).catch(report);
+    browser.contextMenus?.removeAll().then(() => browser.contextMenus.create({ id: MENU, title: outer.write, contexts: ['editable'] })).catch(report);
   };
   browser.runtime.onInstalled.addListener(() => {
     addMenu();
     migrate().catch(report);
+    startOnSites().catch(report);
+    if (CHECK_BUILD) browser.tabs.create({ url: browser.runtime.getURL('/check.html') }).catch(report);
   });
-  browser.runtime.onStartup.addListener(addMenu);
+  browser.runtime.onStartup.addListener(() => {
+    addMenu();
+    // Also when nobody opens Bedrock again
+    dropOldDrafts('local').catch(report);
+  });
 
   browser.tabs.onRemoved.addListener((tabId) => {
     dropTab(tabId)
@@ -75,6 +86,9 @@ export default defineBackground(() => {
     wait(1000).then(() => dropDraft('session', windowId)).catch(report);
   });
 
+  // Scripts in pages cannot read the settings, so they are told
+  onSettings(({ hiddenSites }) => showOnSites(hiddenSites).catch(report));
+
   // Scripts in pages have no business in the drafts and settings. Not every browser can switch this off
   browser.storage.local.setAccessLevel?.({ accessLevel: 'TRUSTED_CONTEXTS' }).catch(report);
 
@@ -83,13 +97,22 @@ export default defineBackground(() => {
       const { id: tabId, windowId, url } = sender.tab ?? {};
       if (tabId === undefined || windowId === undefined) throw new Error('A click without a tab');
       // Called before the first wait: the side panel only opens in the moment of the click
-      const opened = start('button', windowId, () => remember({ tabId, windowId, frameId: sender.frameId ?? 0, url }, captured, { go: true, blocked: false }));
+      const opened = start('button', { tabId, windowId }, () => remember({ tabId, windowId, frameId: sender.frameId ?? 0, url }, captured, { go: true, blocked: false }));
       return { opened: await opened };
     },
     'content/fieldLost': async ({ fieldId }, sender) => {
       const link = await linkOf(fieldId);
       // A page can only speak for its own boxes
       if (link && link.tabId === sender.tab?.id) await sendToExtension({ type: 'bg/fieldLost', fieldId }).catch(quiet);
+      return {};
+    },
+    'content/hello': async (_, sender) => {
+      const site = siteOf(sender.url ?? '');
+      return { hidden: !site?.button || (await settings.get()).hiddenSites.includes(site.id) };
+    },
+    'content/hide': async (_, sender) => {
+      const site = siteOf(sender.url ?? '');
+      if (site) await settings.update((all) => ({ ...all, hiddenSites: [...new Set([...all.hiddenSites, site.id])] }));
       return {};
     },
     'panel/ready': async ({ windowId }) => ({ capture: windowId === undefined ? null : await whatFor(windowId) }),
@@ -111,6 +134,17 @@ export default defineBackground(() => {
       if (!link) return { status: 'missing' };
       return sendToTab(link.tabId, link.frameId, { type: 'bg/undo', fieldId, force }).catch(missing);
     },
+    'panel/busy': async ({ fieldId, busy }) => {
+      const link = await linkOf(fieldId);
+      if (link) await sendToTab(link.tabId, link.frameId, { type: 'bg/busy', fieldId, busy }).catch(quiet);
+      return {};
+    },
+    'panel/drawer': async ({ key }, { tab }) => ({ place: await placeOf(key, tab) }),
+    'panel/close': async (_, { tab }) => {
+      if (tab?.id !== undefined) await closeDrawer(tab.id);
+      return {};
+    },
+    'panel/session': serveSession,
     'panel/getToken': ({ refused }) => accessToken(refused).then((token) => ({ token }), problem),
     'panel/signIn': async () => ({ url: await startSignIn() }),
     'panel/signOut': async () => ({ told: await signOut() }),

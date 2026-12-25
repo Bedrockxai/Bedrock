@@ -15,6 +15,8 @@ const QUESTIONS = [
   { id: 'q3', questionText: 'How should it know when a plant needs water?', questionType: 'single_select', options: ['I set the days for each plant', 'It knows common plants and their needs', 'It looks at the weather and the season', 'Not sure, choose for me'] },
   { id: 'q4', questionText: 'Is there anything it must never do?', questionType: 'free_text' },
 ];
+/** What it asks. The pictures for the stores put the questions here that the real server once asked (store.ts). */
+export const ask: { questions: readonly object[] } = { questions: QUESTIONS };
 /** A real answer of the server, recorded once. */
 const RECORDED = readFileSync('tests/fixtures/api/prompt.sse', 'utf8');
 export const WRITTEN = (JSON.parse(RECORDED.split('\n').findLast((line) => line.includes('"done"'))?.slice(6) ?? '{}') as { promptText: string }).promptText.trim();
@@ -109,7 +111,7 @@ export async function answer(req: IncomingMessage, res: ServerResponse, { pathna
   else if (path === '/api/ai/generate-questions') {
     if (words.includes('[slow]')) await pause(1500);
     if (words.includes('[vague]') && !body.force) json(res, 200, { status: 'needs_detail', reason: 'not_a_request', examples: ['An app that reminds me to water my plants', 'A poster for our summer party'], canOverride: true });
-    else if (!refuse(req, res, words, nth)) json(res, 200, { status: 'questions', clarity: 'vague', questions: words.includes('[clear]') ? [] : QUESTIONS });
+    else if (!refuse(req, res, words, nth)) json(res, 200, { status: 'questions', clarity: 'vague', questions: words.includes('[clear]') ? [] : ask.questions });
   } else if (path === '/api/ai/synthesize') {
     if (words.includes('[quiet]')) await pause(800);
     if (!refuse(req, res, words, nth)) await write(res, words);

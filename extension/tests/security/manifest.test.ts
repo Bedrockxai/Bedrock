@@ -28,6 +28,7 @@ interface Manifest {
   content_security_policy: { extension_pages: string };
   content_scripts: { matches: string[]; all_frames?: boolean; world?: string }[];
   web_accessible_resources?: { resources: string[]; matches: string[] }[];
+  browser_specific_settings?: { gecko: { id: string; data_collection_permissions: object } };
 }
 
 describe.each(Object.entries(SAVED))('%s package', (browser, saved) => {
@@ -66,6 +67,25 @@ describe.each(Object.entries(SAVED))('%s package', (browser, saved) => {
     expect(rules['style-src']).toEqual(["'self'"]);
     expect(rules['connect-src']).toEqual(['https://bedrockxai.com']);
     expect(rules['object-src']).toEqual(["'none'"]);
+  });
+
+  it('lets the five sites reach one page, and only where the drawer is needed', () => {
+    const open = read().web_accessible_resources;
+    if (browser === 'chrome' || browser === 'edge') return expect(open).toBeUndefined();
+    expect(open).toHaveLength(1);
+    expect(open?.[0]?.resources).toEqual(['drawer.html']);
+    expect([...(open?.[0]?.matches ?? [])].sort()).toEqual(HOSTS.filter((h) => !h.includes('bedrockxai')));
+  });
+
+  it('does not carry the page that tries real sites', () => {
+    expect(readdirSync(`.output/${browser}-mv3`).filter((f) => f.endsWith('.html') && f.startsWith('check'))).toEqual([]);
+  });
+
+  it('tells Firefox what leaves the browser: the text of the chosen box, and nothing else while there are no accounts', () => {
+    const gecko = read().browser_specific_settings?.gecko;
+    if (browser !== 'firefox') return expect(gecko).toBeUndefined();
+    expect(gecko).toMatchObject({ id: 'extension@bedrockxai.com', data_collection_permissions: { required: ['websiteContent'] } });
+    expect(gecko?.data_collection_permissions).not.toHaveProperty('optional');
   });
 
   it('has only the panel its browser knows', () => {

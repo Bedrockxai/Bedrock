@@ -7,6 +7,7 @@ export default defineConfig({
     __API_ORIGIN__: JSON.stringify('https://bedrockxai.com'),
     __SIGN_IN__: 'true',
     __TEST_BUILD__: 'false',
+    __CHECK_BUILD__: 'false',
   },
   test: {
     include: ['tests/unit/**/*.test.{ts,tsx}', 'tests/security/**/*.test.ts'],

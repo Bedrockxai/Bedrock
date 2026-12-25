@@ -1,0 +1,21 @@
+/* The Android app's own values (bedrock-mobile/src/ui/theme.ts). */
+:root {
+  color-scheme: dark;
+  --bg: #000000;
+  --card: #0b0f10;
+  --raised: #13191a;
+  --high: #1d2526;
+  --line: rgba(255, 255, 255, 0.09);
+  --ink: #f4f7f7;
+  --sub: #9da8a8;
+  --faint: #7f8a8a;
+  --pale: #b2ebdf;
+  --accent: #7cdbcb;
+  --mid: #4fb0a1;
+  --deep: #1f7a6e;
+  --on-accent: #04211c;
+  --warn: #f4c76b;
+  --bad: #ff9191;
+  --code: #b5c9fa;
+  --logo: #87d7b6;
+}

@@ -1,0 +1,56 @@
+{
+  "name": "bedrock-extension",
+  "version": "1.0.0",
+  "description": "Bedrock in the browser: type one rough idea, answer a few questions, get the full build prompt.",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "homepage": "https://bedrockxai.com",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "wxt",
+    "dev:firefox": "wxt -b firefox",
+    "build": "wxt build",
+    "build:edge": "wxt build -b edge",
+    "build:firefox": "wxt build -b firefox",
+    "build:safari": "wxt build -b safari",
+    "zip": "wxt zip",
+    "zip:edge": "wxt zip -b edge",
+    "zip:firefox": "wxt zip -b firefox",
+    "lint": "oxlint .",
+    "typecheck": "wxt prepare && tsc --noEmit",
+    "test": "vitest run --maxWorkers=2",
+    "test:e2e": "playwright test --workers=1",
+    "check:size": "node scripts/check-size.mjs",
+    "check:bundle": "node scripts/check-bundle.mjs",
+    "build:all": "node scripts/build-all.mjs",
+    "check": "node scripts/check.mjs"
+  },
+  "dependencies": {
+    "lucide-react": "1.28.0",
+    "react": "19.2.8",
+    "react-dom": "19.2.8",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.66.1",
+    "@types/node": "24.13.3",
+    "@types/react": "19.2.18",
+    "@types/react-dom": "19.2.4",
+    "@vitejs/plugin-react": "6.0.5",
+    "@vitest/coverage-v8": "4.1.12",
+    "@wxt-dev/module-react": "1.2.2",
+    "autoprefixer": "10.5.4",
+    "happy-dom": "21.0.4",
+    "oxlint": "1.76.0",
+    "postcss": "8.5.32",
+    "tailwindcss": "3.4.19",
+    "typescript": "6.0.3",
+    "vite": "8.3.5",
+    "vitest": "4.1.12",
+    "wxt": "0.21.5"
+  }
+}

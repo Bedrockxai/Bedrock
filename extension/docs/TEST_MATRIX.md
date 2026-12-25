@@ -55,6 +55,26 @@ The check writes one line into the empty box, puts a long sample in, takes it ou
 
 Afterwards the report goes into this page, and its drawings of the pages go into `tests/fixtures/sites`.
 
+## Listening to it once
+
+All screens pass the automatic check for accessibility, and the names and announcements were read out of the browser. Nobody has heard them yet. It takes about five minutes, and one prompt of the free allowance.
+
+1. Load `extension/.output/chrome-mv3` as above.
+2. Open `https://bolt.new`, which works without an account, and type one line into its box.
+3. Turn on the screen reader of Windows with **Ctrl + Windows + Enter**. The same keys turn it off. NVDA works as well, it is free and has to be installed.
+4. Press **Alt + B**. From here on use only the keyboard: Tab, the arrow keys, Space and Enter.
+
+| When | You should hear |
+|---|---|
+| A question comes | "Question 1 of 4" and the question, without pressing a key |
+| You go through the answers with the arrow keys | Each answer, and whether it is chosen |
+| All questions are answered | "Ready when you are" |
+| Bedrock starts to write | "Writing your prompt". It may come twice: once as the title, once as the message. If that is annoying, one of them should go |
+| The prompt is complete | "Your prompt is ready", and nothing of the text before that |
+| You press **Insert into Bolt**, then **Undo** | That it was put in, and that your own text is back |
+
+Everything that is missing, comes twice or makes no sense is worth a line here.
+
 ## Repeating the test on Bolt and v0
 
 ```

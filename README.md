@@ -12,6 +12,7 @@ Universal prompt engineering studio, visual orchestration canvas, and multi-mode
 - [What's New](#whats-new)
 - [Workstation vs. Web Architecture](#workstation-vs-web-architecture)
 - [Bedrock Mobile (Android)](#bedrock-mobile-android)
+- [Bedrock Browser Extension](#bedrock-browser-extension)
 - [Core Workspaces](#core-workspaces)
   - [1. Telemetry Dashboard](#1-telemetry-dashboard)
   - [2. Prompt Generator and Refinement Studio](#2-prompt-generator-and-refinement-studio)
@@ -105,6 +106,19 @@ The phone app turns a rough idea into a finished prompt wherever you are. Prompt
 - **Private by design**: data on the phone is stored in an encrypted database, signing out clears widget and notifications, and the app contains no provider keys.
 
 The app needs an internet connection and a Bedrock account. Its source code is not part of this repository.
+
+---
+
+## Bedrock Browser Extension
+
+Bedrock right where you are typing. Write one rough line in ChatGPT, Claude, Lovable, Bolt or v0 and press the Bedrock button next to the message box. Bedrock asks a few questions, and the full build prompt replaces your line. You read it and send it yourself.
+
+**Get it:** it is not in the stores yet. [extension/README.md](extension/README.md) says how to build and install it for Chrome, Edge and Firefox.
+
+- **On other pages** it opens with a shortcut, the toolbar button or the right-click menu.
+- **Works without an account**, within the free allowance.
+- **Reads a text box only when you ask it to.** It never reads your conversation and never sends a message for you. Details: [privacy](extension/docs/PRIVACY.md) and [permissions](extension/docs/PERMISSIONS.md).
+- **Undo** brings back what was in the box before.
 
 ---
 

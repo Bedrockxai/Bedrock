@@ -24,7 +24,11 @@ export function readField(field: HTMLElement): string {
 
 /** Whether there is something in the box. Nothing is kept: this may run before the person has clicked. */
 export function hasText(field: HTMLElement): boolean {
-  return isNativeField(field) ? /\S/.test(field.value) : /[^\s\u200b\u2060\ufeff]/.test(field.textContent ?? '');
+  if (isNativeField(field)) return /\S/.test(field.value);
+  // Stops at the first word, because this is asked often and the text can be long
+  const words = field.ownerDocument.createTreeWalker(field, NodeFilter.SHOW_TEXT);
+  while (words.nextNode()) if (/[^\s\u200b\u2060\ufeff]/.test(words.currentNode.nodeValue ?? '')) return true;
+  return false;
 }
 
 function richText(root: HTMLElement): string {

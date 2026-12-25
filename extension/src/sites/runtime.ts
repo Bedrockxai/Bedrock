@@ -1,6 +1,8 @@
 import type { CapturedText, InsertResult } from '../messaging/protocol';
 import { MAX_TEXT } from '../messaging/protocol';
 import { uuid } from '../lib/uuid';
+import { isSearch, isUsable } from './fields';
+import { currentField, generic } from './generic';
 import { canHash, sha256 } from './hash';
 import { canReplace, writeField } from './insert';
 import { readField, tidy } from './read';
@@ -31,7 +33,7 @@ export class FieldRuntime {
 
   /** Reads the box. Only called after the person asked for it. */
   async capture(given?: HTMLElement): Promise<CapturedText | null> {
-    const field = given ?? this.adapter.findField(this.root);
+    const field = given ?? this.choose();
     if (!field) return null;
     const text = readField(field);
     const fieldId = this.idOf(field);
@@ -46,6 +48,16 @@ export class FieldRuntime {
       canInsert: canReplace(field) && canHash(),
       ours: text !== '' && text === this.entries.get(fieldId)?.inserted,
     };
+  }
+
+  /** The box the person is in. On the five sites otherwise the main one, and any large one when that is not found. */
+  private choose(): HTMLElement | null {
+    if (this.adapter.id !== 'generic') {
+      const current = currentField(this.root);
+      const field = current && isUsable(current) && !isSearch(current) ? current : this.adapter.findField(this.root);
+      if (field) return field;
+    }
+    return generic.findField(this.root);
   }
 
   async insert(request: { fieldId: string; expectedHash: string; text: string; force: boolean }): Promise<InsertResult> {

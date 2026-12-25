@@ -36,3 +36,21 @@ ${AXE};
 return axe.run(document, { iframes: false, resultTypes: ['violations'], runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] })
   .then((r) => r.violations.map((v) => v.impact + ' ' + v.id + ': ' + v.nodes.map((n) => n.target.join(' ') + ' ' + n.failureSummary.replace(/\\s+/g, ' ')).join(' | ')));
 })()`;
+
+/** What of the page lies under this element of ours: buttons, links, boxes, pictures and words that can be seen. */
+export const over = (selector: string): string[] => {
+  const host = document.querySelector(selector)!;
+  const own = host.getBoundingClientRect();
+  const hits = (r: DOMRect) => r.width > 0 && r.left < own.right - 0.5 && r.right > own.left + 0.5 && r.top < own.bottom - 0.5 && r.bottom > own.top + 0.5;
+  const seen = (e: Element) => e !== host && e.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+  const things = [...document.querySelectorAll('a, button, input, textarea, select, img, svg, video, [role="button"], [role="link"], [contenteditable="true"]')].filter((e) => seen(e) && hits(e.getBoundingClientRect())).map((e) => e.outerHTML.slice(0, 120));
+  const words: string[] = [];
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (!node.nodeValue?.trim() || !node.parentElement || node.parentElement.closest('script, style') || !seen(node.parentElement)) continue;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    if ([...range.getClientRects()].some(hits)) words.push(node.nodeValue.trim().slice(0, 60));
+  }
+  return [...things, ...words];
+};

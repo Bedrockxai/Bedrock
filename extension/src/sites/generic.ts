@@ -34,8 +34,11 @@ function focused(root: Document | ShadowRoot): Element | null {
   return active?.shadowRoot ? (focused(active.shadowRoot) ?? active) : active;
 }
 
+/** The box the cursor is in, whatever kind it is. */
+export const currentField = (root: Document): HTMLElement | null => editorOf(focused(root));
+
 function findField(root: Document): HTMLElement | null {
-  const current = editorOf(focused(root));
+  const current = currentField(root);
   if (current) return isUsable(current) ? current : null;
   const before = last?.deref();
   if (before?.isConnected && before.ownerDocument === root && isUsable(before)) return before;
@@ -51,6 +54,7 @@ function findField(root: Document): HTMLElement | null {
 export const generic: SiteAdapter = {
   id: 'generic',
   displayName: 'this page',
+  rules: [],
   matches: () => true,
   findField,
   findAnchor: () => null,

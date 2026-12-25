@@ -1,9 +1,11 @@
 import type { SiteId } from '../messaging/protocol';
 
-/** Where the button goes. Null from an adapter means: next to the box, on top of the page. */
+/** Where the button may go. `src/sites/place.ts` measures whether there is room. */
 export interface AnchorPlacement {
+  /** The card that the site draws around the box and its own buttons. */
   element: HTMLElement;
-  position: 'before' | 'after' | 'insideStart' | 'insideEnd' | 'overlay';
+  /** `insideEnd`: into the row of the site's own buttons, and next to the card when that is full. `overlay`: always next to the card. */
+  position: 'insideEnd' | 'overlay';
   /** The button stays away when the box is narrower than this. */
   minWidth: number;
 }
@@ -11,6 +13,8 @@ export interface AnchorPlacement {
 export interface SiteAdapter {
   id: SiteId;
   displayName: string;
+  /** The ways to find the box, the best one first. */
+  rules: readonly FieldRule[];
   matches(url: URL): boolean;
   /** The main text box of the page, or null. */
   findField(root: Document): HTMLElement | null;

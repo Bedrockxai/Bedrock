@@ -9,7 +9,7 @@ import { uuid } from '../../src/lib/uuid';
 import { get, layout, page } from './dom';
 
 const box = () => get<HTMLTextAreaElement>('textarea');
-const chat: SiteAdapter = { id: 'chatgpt', displayName: 'ChatGPT', matches: () => true, findField: (root) => root.querySelector('textarea'), findAnchor: () => null };
+const chat: SiteAdapter = { id: 'chatgpt', displayName: 'ChatGPT', rules: [], matches: () => true, findField: (root) => root.querySelector('textarea'), findAnchor: () => null };
 
 beforeEach(() => {
   layout();

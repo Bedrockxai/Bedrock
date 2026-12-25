@@ -23,10 +23,12 @@ export function isSearch(element: HTMLElement): boolean {
   return element.getAttribute('type') === 'search' || element.getAttribute('role') === 'searchbox' || Boolean(element.closest('[role="search"], search')) || SEARCH.test(labelOf(element));
 }
 
-export function isVisible(element: HTMLElement): boolean {
+export function isVisible(element: Element): boolean {
   if (!element.isConnected || element.closest('[hidden], [inert]')) return false;
   const box = element.getBoundingClientRect();
   if (box.width < 2 || box.height < 2) return false;
+  // Also knows whether something around it is hidden. Older versions of Chrome use the first two names
+  if (typeof element.checkVisibility === 'function') return element.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true, opacityProperty: true, visibilityProperty: true });
   const style = element.ownerDocument.defaultView?.getComputedStyle(element);
   return !style || (style.visibility !== 'hidden' && style.display !== 'none' && style.opacity !== '0');
 }
@@ -43,14 +45,29 @@ export function isEditable(element: HTMLElement): boolean {
 /** A box that a person can type an idea into. */
 export const isUsable = (element: HTMLElement): boolean => isEditable(element) && isVisible(element) && !isSecret(element);
 
-/** The main box of a chat site: usable, no search, and not part of a dialog that lies on top. */
-export const isComposer = (element: HTMLElement): boolean => isUsable(element) && !isSearch(element) && !element.closest('dialog, [role="dialog"], [aria-modal="true"]');
+/** Code editors and terminals. Builders show them next to the chat. The names belong to the libraries, not to a site. */
+const CODE = '.cm-editor, .CodeMirror, .monaco-editor, .ace_editor, .xterm';
 
-/** The first box that one of the rules finds. Of several, the lowest on the page: chats have their box at the bottom. */
+/** The main box of a chat site: usable, no search, no code, and not part of a dialog that lies on top. */
+export const isComposer = (element: HTMLElement): boolean => isUsable(element) && !isSearch(element) && !element.closest(`dialog, [role="dialog"], [aria-modal="true"], ${CODE}`);
+
+/** Whether a part of it can be seen without scrolling. */
+export function isInWindow(element: Element): boolean {
+  const { top, bottom } = element.getBoundingClientRect();
+  return bottom > 0 && top < (element.ownerDocument.defaultView?.innerHeight ?? 0);
+}
+
+/**
+ * The first box that one of the rules finds. Of several: the one the person is in, else the lowest that can be seen,
+ * because chats have their box at the bottom, else the first on the page.
+ */
 export function byRules(root: Document, rules: readonly FieldRule[]): HTMLElement | null {
   for (const rule of rules) {
     const hits = [...root.querySelectorAll<HTMLElement>(rule.selector)].filter((e) => rule.accept(e));
-    if (hits.length) return hits.reduce((low, e) => (e.getBoundingClientRect().bottom > low.getBoundingClientRect().bottom ? e : low));
+    if (!hits.length) continue;
+    const current = hits.find((e) => e.contains(root.activeElement));
+    const low = hits.filter(isInWindow).reduce<HTMLElement | null>((best, e) => (best && best.getBoundingClientRect().bottom >= e.getBoundingClientRect().bottom ? best : e), null);
+    return current ?? low ?? hits[0] ?? null;
   }
   return null;
 }

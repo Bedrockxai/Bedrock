@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { ApiError, RefusedError, errorFrom } from '../../src/api/errors';
 
@@ -32,6 +33,22 @@ describe('every answer of the server has exactly one meaning', () => {
     const error = errorFrom(status, body);
     expect(error).toBeInstanceOf(ApiError);
     expect(error).toMatchObject({ code, details });
+  });
+
+  // What bedrockxai.com answered on 2026-12-25. All of it is refused before an AI model is asked
+  const recorded = JSON.parse(readFileSync('tests/fixtures/api/errors.json', 'utf8')) as { what: string; status: number; body: unknown }[];
+  it.each([
+    ['questions without an idea', 'UNKNOWN'],
+    ['questions about an idea that is too long', 'TOO_LONG'],
+    ['a prompt without an idea', 'UNKNOWN'],
+    ['a change without a prompt', 'UNKNOWN'],
+    ['the wrong method', 'UNKNOWN'],
+    ['saved prompts without a token', 'SIGNED_OUT'],
+    ['the account without a token', 'SIGNED_OUT'],
+    ['a one-time code, before the server knows them', 'SIGNED_OUT'],
+  ])('recorded: %s', (what, code) => {
+    const answer = recorded.find((r) => r.what === what);
+    expect(errorFrom(answer?.status ?? 0, answer?.body)).toMatchObject({ code, details: code === 'TOO_LONG' ? { limit: 4000 } : {} });
   });
 
   it('uses the header when the body does not say how long to wait', () => {

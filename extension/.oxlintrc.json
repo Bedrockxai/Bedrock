@@ -11,5 +11,6 @@
     "no-new-func": "error",
     "react/no-danger": "error",
     "react/jsx-no-target-blank": "error"
-  }
+  },
+  "overrides": [{ "files": ["tests/**"], "rules": { "react/only-export-components": "off" } }]
 }

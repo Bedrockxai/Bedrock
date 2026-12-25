@@ -1,0 +1,90 @@
+[
+  {
+    "what": "questions without an idea",
+    "method": "POST",
+    "path": "/api/ai/generate-questions",
+    "status": 400,
+    "type": "application/json; charset=utf-8",
+    "retryAfter": null,
+    "body": {
+      "error": "ideaText is required"
+    }
+  },
+  {
+    "what": "questions about an idea that is too long",
+    "method": "POST",
+    "path": "/api/ai/generate-questions",
+    "status": 400,
+    "type": "application/json; charset=utf-8",
+    "retryAfter": null,
+    "body": {
+      "error": "ideaText must be at most 4000 characters"
+    }
+  },
+  {
+    "what": "a prompt without an idea",
+    "method": "POST",
+    "path": "/api/ai/synthesize",
+    "status": 400,
+    "type": "application/json; charset=utf-8",
+    "retryAfter": null,
+    "body": {
+      "error": "rawIdea is required"
+    }
+  },
+  {
+    "what": "a change without a prompt",
+    "method": "POST",
+    "path": "/api/ai/refine",
+    "status": 400,
+    "type": "application/json; charset=utf-8",
+    "retryAfter": null,
+    "body": {
+      "error": "currentPrompt and instruction are required"
+    }
+  },
+  {
+    "what": "the wrong method",
+    "method": "GET",
+    "path": "/api/ai/generate-questions",
+    "status": 405,
+    "type": "application/json; charset=utf-8",
+    "retryAfter": null,
+    "body": {
+      "error": "Method not allowed"
+    }
+  },
+  {
+    "what": "saved prompts without a token",
+    "method": "GET",
+    "path": "/api/prompts?limit=30&summary=1",
+    "status": 401,
+    "type": "application/json; charset=utf-8",
+    "retryAfter": null,
+    "body": {
+      "error": "Unauthorized"
+    }
+  },
+  {
+    "what": "the account without a token",
+    "method": "GET",
+    "path": "/api/user/profile",
+    "status": 401,
+    "type": "application/json; charset=utf-8",
+    "retryAfter": null,
+    "body": {
+      "error": "Unauthorized: valid session token required."
+    }
+  },
+  {
+    "what": "a one-time code, before the server knows them",
+    "method": "POST",
+    "path": "/api/user/profile?action=extension-exchange",
+    "status": 401,
+    "type": "application/json; charset=utf-8",
+    "retryAfter": null,
+    "body": {
+      "error": "Unauthorized: valid session token required."
+    }
+  }
+]

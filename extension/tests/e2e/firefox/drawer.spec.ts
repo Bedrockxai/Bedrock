@@ -1,6 +1,5 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { PLANTS, WRITTEN } from '../api.ts';
 import { expect, test, type Firefox } from '../firefox.ts';
 import { onSite } from './onSite.ts';
@@ -9,7 +8,8 @@ import { onSite } from './onSite.ts';
  * While our page stands in a frame of a site, Firefox gives it only the rights of a script in that site. These are the
  * things that need another way there.
  */
-const downloads = mkdtempSync(join(tmpdir(), 'bedrock-downloads-'));
+const downloads = resolve('test-results/downloads');
+mkdirSync(downloads, { recursive: true });
 test.afterAll(() => rmSync(downloads, { recursive: true, force: true }));
 test.use({
   prefs: {

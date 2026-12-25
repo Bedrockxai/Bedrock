@@ -97,12 +97,15 @@ export class Follower {
     this.due = due;
     clearTimeout(this.timer);
     this.timer = setTimeout(() => {
+      // Right after a frame the browser knows where everything is. Before it, our look would make it work that out twice
       requestAnimationFrame(() => {
-        this.due = Infinity;
-        if (this.stopped.signal.aborted) return;
-        if (!this.alive()) return this.stop();
-        this.lookedAt = performance.now();
-        this.look();
+        this.timer = setTimeout(() => {
+          this.due = Infinity;
+          if (this.stopped.signal.aborted) return;
+          if (!this.alive()) return this.stop();
+          this.lookedAt = performance.now();
+          this.look();
+        });
       });
     }, due - now);
   }

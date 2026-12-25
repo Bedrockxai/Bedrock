@@ -21,6 +21,7 @@ const table: [string, Flow, FlowEvent, object][] = [
   ['home: send the same idea after the last question', { ...atHome, asked: { ...asked, index: 3 } }, { type: 'submit' }, { screen: 'review', answers: { q1: 'Web' } }],
   ['home: send another idea', { ...atHome, draft: 'a cat app', asked: { ...asked, index: 1 } }, { type: 'submit' }, { screen: 'loadingQuestions', idea: 'a cat app' }],
   ['home: send the same idea for another tool', { ...atHome, mode: 'no_code', asked: { ...asked, index: 1 } }, { type: 'submit' }, { screen: 'loadingQuestions', mode: 'no_code' }],
+  ['home: another idea with the answers from before', { ...atHome, draft: ' a cat app ', mode: 'no_code', asked: { ...asked, index: 1 } }, { type: 'keepAnswers' }, { screen: 'question', index: 1, idea: 'a cat app', mode: 'no_code', questions, answers: { q1: 'Web' } }],
 
   ['loading: questions arrive', loadingQuestions, { type: 'asked', questions }, { screen: 'question', index: 0, answers: {}, returnTo: 'next', questions }],
   ['loading: the idea says everything', loadingQuestions, { type: 'asked', questions: [] }, { screen: 'writing', questions: [], answers: {}, partial: '' }],
@@ -132,6 +133,11 @@ describe('step', () => {
     expect(step(old, { type: 'write' })).toBe(old);
     expect(step(old, { type: 'back' })).toBe(old);
     expect(step(old, { type: 'editIdea' })).toEqual(home('no_code', 'an old idea'));
+  });
+
+  it('keeps the answers only for an idea that can be sent, and only when there are some', () => {
+    const known = { ...atHome, asked: { ...asked, index: 1 } };
+    for (const from of [atHome, { ...known, draft: ' ' }, { ...known, draft: 'x'.repeat(4001) }]) expect(step(from, { type: 'keepAnswers' })).toBe(from);
   });
 
   it('goes the whole way', () => {

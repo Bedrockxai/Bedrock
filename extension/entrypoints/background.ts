@@ -2,10 +2,12 @@ import { browser } from 'wxt/browser';
 import { defineBackground } from 'wxt/utils/define-background';
 import { captureFrom, remember } from '../src/background/capture';
 import { start, whatFor } from '../src/background/start';
+import { wait } from '../src/lib/clock';
 import type { InsertResult } from '../src/messaging/protocol';
 import { listen } from '../src/messaging/receive';
 import { MessageError, sendToExtension, sendToTab } from '../src/messaging/send';
 import { siteOf } from '../src/sites/hosts';
+import { dropDraft } from '../src/storage/drafts';
 import { dropTab, linkOf } from '../src/storage/links';
 import { migrate } from '../src/storage/migrations';
 import { en } from '../src/strings/en';
@@ -57,6 +59,11 @@ export default defineBackground(() => {
     dropTab(tabId)
       .then((fields) => Promise.all(fields.map((fieldId) => sendToExtension({ type: 'bg/fieldLost', fieldId }).catch(quiet))))
       .catch(report);
+  });
+
+  // What belongs to a private window goes with it. A moment later, because its panel still writes while it closes
+  browser.windows?.onRemoved.addListener((windowId) => {
+    wait(1000).then(() => dropDraft('session', windowId)).catch(report);
   });
 
   // Scripts in pages have no business in the drafts and settings. Not every browser can switch this off

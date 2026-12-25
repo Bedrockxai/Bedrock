@@ -105,8 +105,14 @@ export class Panel {
       return;
     }
     if (!go && !isBlank(flow)) return this.aim(captured);
-    if (unfinished(flow) || (flow.screen === 'result' && !this.safe.has(flow.id))) this.patch({ waiting: capture });
+    if (this.wouldLose()) this.patch({ waiting: capture });
     else this.take(capture);
+  }
+
+  /** True when starting anew would throw away something that is nowhere else. */
+  wouldLose(): boolean {
+    const { flow } = this.state.get();
+    return unfinished(flow) || (flow.screen === 'result' && !this.safe.has(flow.id));
   }
 
   /** The answer to "Start a new prompt?". */

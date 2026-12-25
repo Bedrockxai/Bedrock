@@ -43,6 +43,12 @@ describe('drafts', () => {
     expect(await stored('local.draft')).toHaveLength(5);
   });
 
+  it('of a private window never get into another window', async () => {
+    await saveDraft('session', draft(1));
+    expect(await loadDraft('session', 2, [2])).toBeNull();
+    expect(await loadDraft('local', 2, [2])).toBeNull();
+  });
+
   it('of a private window never reach the disk', async () => {
     await saveDraft('session', draft(1));
     expect(await stored('local.draft')).toBeUndefined();

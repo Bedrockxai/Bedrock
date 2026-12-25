@@ -1,0 +1,60 @@
+import { browser } from 'wxt/browser';
+import { SUPPORT_MAIL, WEB_ORIGIN } from '../config';
+import { clearLocal, forgetPrompts } from '../storage/clear';
+import { recentPrompts, removeRecent } from '../storage/recent';
+
+/** Everything the screens want from the browser. They never call it themselves, so they can be tested without one. */
+export const outside = {
+  version: (): string => browser.runtime.getManifest().version,
+
+  /** A page of the Bedrock website, in a new tab. */
+  openWeb: (path: '/' | '/privacy' | '/terms' | '/pricing') => browser.tabs.create({ url: WEB_ORIGIN + path }),
+  openTab: (url: string) => browser.tabs.create({ url }),
+
+  /** The person's own mail program. Nothing of the prompt goes into the mail by itself. */
+  mail(subject: string) {
+    const link = document.createElement('a');
+    link.href = `mailto:${SUPPORT_MAIL}?subject=${encodeURIComponent(subject)}`;
+    link.click();
+  },
+
+  /** False when the browser did not allow it. */
+  async copy(text: string): Promise<boolean> {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch (error) {
+      console.warn('The clipboard did not take the text', error instanceof Error ? error.name : error);
+      return false;
+    }
+  },
+
+  /** From memory, so nothing has to be allowed for it. */
+  download(name: string, mime: string, text: string) {
+    const url = URL.createObjectURL(new Blob([text], { type: `${mime};charset=utf-8` }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = name;
+    link.click();
+    // Firefox reads the file a moment after the click
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  },
+
+  /** The keys that open Bedrock. Null: none are set, or this browser has no shortcuts. */
+  async shortcut(): Promise<string | null> {
+    const all = (await browser.commands?.getAll()) ?? [];
+    return all.find((c) => c.name === 'open-bedrock')?.shortcut || null;
+  },
+  /** The browser's own page for changing them. Every browser has another way there. */
+  async changeShortcut(): Promise<void> {
+    const open: unknown = Reflect.get(browser.commands ?? {}, 'openShortcutSettings');
+    if (typeof open === 'function') await (open as () => Promise<void>)();
+    else await browser.tabs.create({ url: 'chrome://extensions/shortcuts' });
+  },
+
+  recents: recentPrompts,
+  removeRecent,
+  forgetPrompts,
+  clearLocal,
+};
+export type Outside = typeof outside;

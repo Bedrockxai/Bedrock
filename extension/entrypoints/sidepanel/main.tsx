@@ -1,4 +1,3 @@
-import { App } from '../../src/app/App';
-import { mount } from '../../src/app/mount';
+import { start } from '../../src/app/start';
 
-mount(<App />);
+void start('panel');

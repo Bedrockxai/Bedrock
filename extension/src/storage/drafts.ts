@@ -35,11 +35,11 @@ export async function saveDraft(area: Area, draft: Draft): Promise<void> {
 
 /**
  * The draft of this window. After a restart the windows have new numbers, so then it is the newest one that belongs to
- * no open window.
+ * no open window. Drafts of the session never change hands: they can come from a private window.
  */
 export async function loadDraft(area: Area, windowId: number, openWindows: readonly number[]): Promise<Draft | null> {
   const fresh = (await list[area].get()).filter((d) => now() - d.at < KEPT_MS);
-  return fresh.find((d) => d.windowId === windowId) ?? fresh.find((d) => !openWindows.includes(d.windowId)) ?? null;
+  return fresh.find((d) => d.windowId === windowId) ?? (area === 'local' ? fresh.find((d) => !openWindows.includes(d.windowId)) : null) ?? null;
 }
 
 /** When a draft was taken over from another window, or is not wanted any more. */

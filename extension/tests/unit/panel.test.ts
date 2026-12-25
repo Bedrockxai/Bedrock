@@ -353,6 +353,22 @@ describe('the box in the page', () => {
   });
 });
 
+it('knows when leaving would lose something', async () => {
+  expect(open().wouldLose()).toBe(false);
+  expect(open(states.question).wouldLose()).toBe(true);
+  const panel = open(states.review);
+  services.addRecent.mockResolvedValue(false);
+  panel.send({ type: 'write' });
+  await settled();
+  expect(panel.wouldLose()).toBe(true);
+  panel.copied();
+  expect(panel.wouldLose()).toBe(false);
+  // A finished prompt from an earlier visit is in the list, unless nothing is kept
+  expect(open(states.result).wouldLose()).toBe(false);
+  services.settings.set({ ...defaults(), keepDrafts: false });
+  expect(open(states.result).wouldLose()).toBe(true);
+});
+
 it('opens a prompt from the list without putting it there again', async () => {
   const panel = open();
   panel.send({ type: 'open', recent });

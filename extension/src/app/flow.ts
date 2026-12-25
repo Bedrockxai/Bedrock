@@ -9,6 +9,8 @@ export type FlowEvent =
   | { type: 'draft'; text: string }
   | { type: 'mode'; mode: Mode }
   | { type: 'submit' }
+  /** The idea has new words, and the questions and answers from before still fit. */
+  | { type: 'keepAnswers' }
   /** A text from a page. `go`: ask right away. `count`: its real length, when it was too long to be passed on. */
   | { type: 'start'; idea: string; mode: Mode; go: boolean; count?: number }
   | { type: 'typing'; text: string }
@@ -145,9 +147,11 @@ export function step(s: Flow, e: FlowEvent): Flow {
 function onHome(s: FlowOf<'home'>, e: FlowEvent): Flow {
   if (e.type === 'draft') return { ...s, draft: e.text, problem: null };
   if (e.type === 'mode') return { ...s, mode: e.mode };
+  const idea = s.draft.trim();
+  if (e.type === 'keepAnswers' && s.asked && idea && idea.length <= LIMITS.idea) return ask({ ...s.asked, idea, mode: s.mode }, s.asked.index);
   if (e.type !== 'submit') return s;
   // The same idea again: go on where the person was
-  if (s.asked && s.asked.idea === s.draft.trim() && s.asked.mode === s.mode) return ask(s.asked, s.asked.index);
+  if (s.asked && s.asked.idea === idea && s.asked.mode === s.mode) return ask(s.asked, s.asked.index);
   return begin(s.draft, s.mode, s);
 }
 

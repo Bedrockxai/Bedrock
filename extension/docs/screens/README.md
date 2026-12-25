@@ -124,6 +124,13 @@ A sheet from below instead of a drawer from the side, with only what the extensi
 
 - The text size is chosen with one press.
 - **Sites** and **Shortcut** are new. What belongs to other parts of the app is not here.
+- The group **Account** is only there when signing in is switched on. The packages for the stores do not have it until the website has its page for connecting (EXT-REQ-01). With somebody signed in: [settings-account.png](settings-account.png), and the question when they sign out: [settings-sign-out.png](settings-sign-out.png).
+
+## Signing in
+
+[sign-in.png](sign-in.png) comes when the server wants an account. The field of dots, the logo and the pill are the app's. The dots stand still. **Continue with Bedrock** opens the website, so there is no field for a mail address or a password.
+
+[recent-account.png](recent-account.png): the prompts in the account stand below the ones on this device.
 
 ## Only in the extension
 

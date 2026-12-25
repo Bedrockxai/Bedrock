@@ -14,6 +14,8 @@ npm run dev            # Chrome, reloads while you work
 npm run dev:firefox
 ```
 
+With a Bedrock server on this computer: `WXT_API_ORIGIN=http://localhost:3000 npm run dev`. Other addresses are refused. `WXT_SIGN_IN=on` switches signing in on, which needs the server half first (`docs/BACKEND_REQUESTS.md`, EXT-REQ-01).
+
 To load a finished build: `npm run build`, then open `chrome://extensions`, switch on Developer mode and choose **Load unpacked** with the folder `.output/chrome-mv3`. In Firefox: `npm run build:firefox`, open `about:debugging`, **This Firefox**, **Load Temporary Add-on**, and choose `.output/firefox-mv3/manifest.json`.
 
 ## Check it
@@ -26,6 +28,8 @@ npm run test:e2e       # only the browser tests. Build first: node scripts/build
 ```
 
 `node tests/e2e/pictures.ts` takes the pictures of all screens in `docs/screens`.
+
+`node tests/e2e/real.ts` writes one prompt with the package for Chrome and the real server. Nothing runs it by itself, because it costs two AI requests. Use it once before a release.
 
 The browser tests start Chromium and a real Firefox, at most one of each or two Chromium at a time. A small server stands in for Bedrock (`tests/e2e/api.ts`), so nothing costs money and nothing leaves the computer. Playwright brings Chromium (`npx playwright install chromium`). For Firefox: `npx @puppeteer/browsers install firefox@stable --path .browsers`, or set `FIREFOX_PATH`.
 

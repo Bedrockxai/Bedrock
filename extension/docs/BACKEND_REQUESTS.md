@@ -23,16 +23,24 @@ Server, all on `api/user/profile.ts` because no new function fits the plan:
 | Request | Who | Body | Answer 200 |
 |---|---|---|---|
 | `POST ?action=extension-code` | signed in on the website | `{ challenge }` | `{ code, expiresInSeconds: 120 }` |
-| `POST ?action=extension-exchange` | nobody signed in | `{ code, verifier }` | `{ accessToken, expiresInSeconds, refreshToken, account: { email, plan } }` |
+| `POST ?action=extension-exchange` | nobody signed in | `{ code, verifier, browser }` | `{ accessToken, expiresInSeconds, refreshToken, account: { email, plan } }` |
 | `POST ?action=extension-refresh` | nobody signed in | `{ refreshToken }` | the same as exchange |
 | `POST ?action=extension-disconnect` | nobody signed in | `{ refreshToken }` | `{ ok: true }`, also for an unknown token |
 
+- `browser` is one of `chrome`, `edge`, `firefox`, `safari`. It is only for the list in EXT-REQ-03.
+- `plan` is the name that the website shows, for example `Free`. The extension writes `Plan: Free` and knows no plans itself.
+- `code` has 16 to 512 characters out of letters, digits and `_ - . ~`. `accessToken` has at most 8,192 characters, `refreshToken` at most 1,024. `expiresInSeconds` is at most 86,400.
+
 Errors: `{ error, code }` with status 400 and `EXTENSION_CODE_INVALID` (unknown, used, too old, wrong verifier: always the same answer), 401 and `EXTENSION_SESSION_ENDED` (refresh token unknown, used twice, or switched off).
+
+**Something to try it with:** `extension/tests/e2e/account.ts` on the branch `agent/extension` is a small working version of the page and the four actions. The browser tests of the extension run against it (`tests/e2e/chromium/account.spec.ts`), so they can also be run against the real thing later.
 
 **Security:**
 
 - The code is single use, tied to the challenge, at most 120 seconds, stored only as a hash. `challenge` is `base64url(sha256(verifier))`.
 - The refresh token is random, stored only as a hash, and changes with every use. If an old one is used again, end that connection. Allow the previous one for about 30 seconds, because an answer can get lost on the way.
+- `extension-disconnect` ends the whole connection with every token of it, also when it gets the previous one.
+- A connection that nobody has used for a long time should end by itself. 90 days would be a good start.
 - The access token lives about 10 minutes and is accepted only by: questions, synthesize, refine, prompts, reading the profile and the usage. Never by billing, account deletion, profile changes or tickets.
 - How the access token is made is the backend's choice. If it is a Clerk session token, `azp` must be one the server accepts (see EXT-REQ-02).
 - Rate limits as in EXT-REQ-05. No code or token in logs.

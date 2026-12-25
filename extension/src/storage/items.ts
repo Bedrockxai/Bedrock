@@ -19,7 +19,7 @@ export const broken = { count: 0 };
 const queues = new Map<string, Promise<unknown>>();
 
 /** One after the other for the same key. The browser's locks also cover other pages of the extension. */
-function inTurn<T>(key: string, work: () => Promise<T>): Promise<T> {
+export function inTurn<T>(key: string, work: () => Promise<T>): Promise<T> {
   if (typeof navigator !== 'undefined' && 'locks' in navigator) return navigator.locks.request(`storage:${key}`, work) as Promise<T>;
   const before = queues.get(key) ?? Promise.resolve();
   const next = before.then(work, work);

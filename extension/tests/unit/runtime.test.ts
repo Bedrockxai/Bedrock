@@ -19,7 +19,7 @@ beforeEach(() => {
 describe('reading', () => {
   it('gives the text, its hash and the name of the site, and never the address', async () => {
     const got = await new FieldRuntime(chat).capture();
-    expect(got).toEqual({ site: 'chatgpt', siteName: 'ChatGPT', text: 'a plant app', length: 11, textHash: await sha256('a plant app'), fieldId: expect.any(String) as string, canInsert: true });
+    expect(got).toEqual({ site: 'chatgpt', siteName: 'ChatGPT', text: 'a plant app', length: 11, textHash: await sha256('a plant app'), fieldId: expect.any(String) as string, canInsert: true, ours: false });
   });
 
   it('keeps the same id for the same box', async () => {
@@ -59,6 +59,18 @@ describe('inserting and undoing', () => {
     expect(await undo()).toMatchObject({ status: 'inserted' });
     expect(box().value).toBe('a plant app');
     expect(await undo()).toEqual({ status: 'missing' });
+  });
+
+  it('knows its own text again, and may replace it without asking', async () => {
+    const { runtime, insert, undo } = await start();
+    await insert('the prompt');
+    expect(await runtime.capture()).toMatchObject({ text: 'the prompt', ours: true });
+    expect(await insert('the changed prompt')).toMatchObject({ status: 'inserted' });
+    box().value += '!';
+    expect(await runtime.capture()).toMatchObject({ ours: false });
+    expect(await insert('the prompt')).toEqual({ status: 'changed' });
+    await undo(true);
+    expect(await runtime.capture()).toMatchObject({ text: 'a plant app', ours: false });
   });
 
   it('asks first when the person has typed meanwhile', async () => {

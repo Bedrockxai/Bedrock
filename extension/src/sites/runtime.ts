@@ -34,15 +34,17 @@ export class FieldRuntime {
     const field = given ?? this.adapter.findField(this.root);
     if (!field) return null;
     const text = readField(field);
+    const fieldId = this.idOf(field);
     return {
       site: this.adapter.id,
       siteName: this.adapter.id === 'generic' ? this.root.location.hostname.replace(/^www\./, '').slice(0, 60) : this.adapter.displayName,
       text: text.length > MAX_TEXT ? '' : text,
       length: text.length,
       textHash: await sha256(text),
-      fieldId: this.idOf(field),
+      fieldId,
       // Without HTTPS a change of the text cannot be noticed
       canInsert: canReplace(field) && canHash(),
+      ours: text !== '' && text === this.entries.get(fieldId)?.inserted,
     };
   }
 
@@ -50,7 +52,8 @@ export class FieldRuntime {
     const entry = this.find(request.fieldId);
     if (!entry) return { status: 'missing' };
     const before = readField(entry.element);
-    if (!request.force && (await sha256(before)) !== request.expectedHash) return { status: 'changed' };
+    // Our own text from before may always be replaced, for example after a change to the prompt
+    if (!request.force && before !== entry.inserted && (await sha256(before)) !== request.expectedHash) return { status: 'changed' };
     const result = await writeField(entry.element, tidy(request.text));
     if (result.status === 'inserted') {
       // A second insert in a row must not make our own text the original

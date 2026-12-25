@@ -20,8 +20,9 @@ const asNobody = (error: unknown) => {
 /**
  * Asks our script in the page for the text of the box. When there is none yet, it is put in first. That only works on
  * the five sites, or on another page right after the person clicked the toolbar button, the shortcut or the menu.
+ * `go`: the person asked for questions about this text, and did not just open the panel.
  */
-export async function captureFrom(place: Place): Promise<Capture> {
+export async function captureFrom(place: Place, go: boolean): Promise<Capture> {
   const ask = () => sendToTab(place.tabId, place.frameId, { type: 'bg/capture' });
   let answer = await ask().catch(asNobody);
   let blocked = false;
@@ -36,11 +37,11 @@ export async function captureFrom(place: Place): Promise<Capture> {
       blocked = true;
     }
   }
-  return remember(place, answer === 'nobody' ? null : answer.captured, blocked);
+  return remember(place, answer === 'nobody' ? null : answer.captured, { go, blocked });
 }
 
 /** Gives a captured text its number and notes where its box is. */
-export async function remember(place: Place, captured: CapturedText | null, blocked = false): Promise<Capture> {
+export async function remember(place: Place, captured: CapturedText | null, about: Pick<Capture, 'go' | 'blocked'>): Promise<Capture> {
   if (captured) await saveLink(captured.fieldId, { tabId: place.tabId, frameId: place.frameId, windowId: place.windowId });
-  return { captureId: uuid(), tabId: place.tabId, windowId: place.windowId, captured, blocked };
+  return { captureId: uuid(), tabId: place.tabId, windowId: place.windowId, captured, ...about };
 }

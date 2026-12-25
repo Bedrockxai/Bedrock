@@ -4,8 +4,8 @@ export const ID = '3f0c7a52-9f0e-4a86-9d0c-0a4c3d8b7e11';
 export const OTHER_ID = 'b1f7f6de-52d3-4c3a-8a51-7c5d0b6a2f90';
 export const HASH = 'a'.repeat(64);
 
-export const captured: CapturedText = { site: 'chatgpt', siteName: 'ChatGPT', text: 'a plant app', length: 11, textHash: HASH, fieldId: ID, canInsert: true };
-export const capture: Capture = { captureId: OTHER_ID, tabId: 7, windowId: 1, captured, blocked: false };
+export const captured: CapturedText = { site: 'chatgpt', siteName: 'ChatGPT', text: 'a plant app', length: 11, textHash: HASH, fieldId: ID, canInsert: true, ours: false };
+export const capture: Capture = { captureId: OTHER_ID, tabId: 7, windowId: 1, captured, go: true, blocked: false };
 
 /** One correct message of every type. */
 export const messages: { [T in Message['type']]: Extract<Message, { type: T }> } = {

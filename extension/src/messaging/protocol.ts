@@ -28,6 +28,8 @@ export const CapturedText = z.object({
   textHash: hash,
   fieldId: id,
   canInsert: z.boolean(),
+  /** The box still holds the prompt that Bedrock put there. That is no new idea. */
+  ours: z.boolean(),
 });
 export type CapturedText = z.infer<typeof CapturedText>;
 
@@ -37,6 +39,11 @@ export const Capture = z.object({
   tabId: z.int(),
   windowId: z.int(),
   captured: z.nullable(CapturedText),
+  /**
+   * Ask the questions right away. False when the person only opened the panel on some page: a half-written mail must
+   * not be sent anywhere before the person has seen it in the panel.
+   */
+  go: z.boolean(),
   /** The browser does not let extensions work on this page, for example its own settings. */
   blocked: z.boolean(),
 });

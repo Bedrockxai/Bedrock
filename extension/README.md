@@ -25,7 +25,9 @@ npm run test:e2e       # only the browser tests. Build first: node scripts/build
                        #                                and: node scripts/build-pages.mjs
 ```
 
-The browser tests start Chromium and a real Firefox. Playwright brings Chromium (`npx playwright install chromium`). For Firefox: `npx @puppeteer/browsers install firefox@stable --path .browsers`, or set `FIREFOX_PATH`.
+`node tests/e2e/pictures.ts` takes the pictures of all screens in `docs/screens`.
+
+The browser tests start Chromium and a real Firefox, at most one of each or two Chromium at a time. A small server stands in for Bedrock (`tests/e2e/api.ts`), so nothing costs money and nothing leaves the computer. Playwright brings Chromium (`npx playwright install chromium`). For Firefox: `npx @puppeteer/browsers install firefox@stable --path .browsers`, or set `FIREFOX_PATH`.
 
 ## Where things are
 
@@ -38,6 +40,16 @@ The browser tests start Chromium and a real Firefox. Playwright brings Chromium 
 | `src/messaging` | Messages between the parts, each one checked |
 | `docs/` | Decisions, privacy, permissions, store texts |
 
+## Fonts
+
+They are in `public/fonts`, each with its licence (SIL Open Font License 1.1). Nothing is loaded from the network.
+
+| Font | For | Taken from |
+|---|---|---|
+| Space Grotesk | Headings | `@fontsource-variable/space-grotesk` 5.3.1 |
+| Inter | Everything else | `@fontsource-variable/inter` 5.3.2 |
+| Fira Code | Code | `@fontsource-variable/fira-code` 5.3.1 |
+
 ## Packages it uses
 
 | Package | Why |
@@ -49,5 +61,5 @@ The browser tests start Chromium and a real Firefox. Playwright brings Chromium 
 | `tailwindcss`, `postcss`, `autoprefixer` | Styles |
 | `typescript`, `oxlint` | Types and lint |
 | `vitest`, `@vitest/coverage-v8`, `happy-dom` | Unit tests |
-| `@playwright/test`, `@axe-core/playwright` | Browser and accessibility tests |
+| `@playwright/test`, `axe-core` | Browser and accessibility tests |
 | `lexical`, `@lexical/*`, `prosemirror-*` | Only for tests: real editors of the kind chat sites use (`tests/pages`) |

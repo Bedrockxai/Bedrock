@@ -109,7 +109,7 @@ Errors: `{ error, code }` with status 400 and `EXTENSION_CODE_INVALID` (unknown,
 
 ## EXT-REQ-06: Count requests from the extension separately
 
-**Needed for:** knowing whether the extension is used and whether it fails more often than the website.
+**Needed for:** knowing whether the extension is used and whether it fails more often than the website. The brief also asks for a switch **Share anonymous usage** in the settings. There is no server address that takes such events, and a switch without an effect would be a lie, so version 1.0 has none. Counting the requests on the server answers the most important questions without following anybody.
 
 **Blocking:** no.
 

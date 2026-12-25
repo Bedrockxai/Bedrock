@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
-import { parseInline, type Run } from '../vendor/markdown';
+import { runsOf } from '../lib/reader';
+import type { Run } from '../vendor/markdown';
 
 /** Only these two. `javascript:` and everything else stays text. */
 const safe = (href: string): string | null => {
@@ -26,6 +27,6 @@ function Piece({ run }: { run: Run }) {
 
 /** One line of Markdown: bold, italic, code and links. `lead`: so many characters at the start are a label. */
 export function Inline({ text, lead = 0 }: { text: string; lead?: number }) {
-  const runs = useMemo(() => [...(lead ? parseInline(text.slice(0, lead), { bold: true }) : []), ...parseInline(text.slice(lead))], [text, lead]);
+  const runs = useMemo(() => [...(lead ? runsOf(text.slice(0, lead), { bold: true }) : []), ...runsOf(text.slice(lead))], [text, lead]);
   return runs.map((run, i) => <Piece key={i} run={run} />);
 }

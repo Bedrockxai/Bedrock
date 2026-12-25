@@ -1,6 +1,7 @@
 import { memo, useMemo } from 'react';
-import { codeKind, parseMarkdown, type Block } from '../vendor/markdown';
+import { blocksOf, kindOf } from '../lib/reader';
 import { en } from '../strings/en';
+import type { Block } from '../vendor/markdown';
 import { CodeBlock } from './CodeBlock';
 import { Inline } from './Inline';
 
@@ -94,7 +95,7 @@ function View({ block: b, onCopy, depth }: { block: Block; onCopy: Props['onCopy
         </div>
       );
     case 'code': {
-      const kind = codeKind(b.lang, b.text);
+      const kind = kindOf(b.lang, b.text);
       return <CodeBlock name={b.lang || en.answer.text} text={b.text} wrap={kind === 'prose' || kind === 'document'} copyLabel={kind === 'code' ? en.answer.copyCode : en.answer.copyPart} copiedLabel={en.result.copied} onCopy={onCopy} />;
     }
     case 'table':
@@ -127,10 +128,10 @@ const Finished = memo(View, (a, b) => a.depth === b.depth && a.onCopy === b.onCo
 function Blocks({ text, onCopy, depth }: Props & { depth: number }) {
   const blocks = useMemo(() => {
     if (depth > DEEPEST) return [{ type: 'text', text } satisfies Block];
-    const all = parseMarkdown(text);
+    const all = blocksOf(text);
     const [only] = all;
     // Some answers put the whole prompt into one block. Then that block is the prompt
-    return depth === 0 && all.length === 1 && only?.type === 'code' && codeKind(only.lang, only.text) === 'document' ? parseMarkdown(only.text) : all;
+    return depth === 0 && all.length === 1 && only?.type === 'code' && kindOf(only.lang, only.text) === 'document' ? blocksOf(only.text) : all;
   }, [text, depth]);
   const draw = (block: Block, i: number) => <Finished key={i} block={block} onCopy={onCopy} depth={depth} />;
   return (

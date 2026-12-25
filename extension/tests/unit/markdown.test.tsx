@@ -49,6 +49,44 @@ describe('text from an AI', () => {
     expect(out.match(/<li/g)).toHaveLength(4);
   });
 
+  it.each<[string, string, string?]>([
+    ['open brackets', '['],
+    ['links that never end', '[a]('],
+    ['stars', '*'],
+    ['words with stars', '**a '],
+    ['underscores', '__a '],
+    ['ticks', '`'],
+    ['ticks between words', '``a '],
+    ['a heading full of spaces', ' ', '# a'],
+    ['a block of code that starts with spaces', ' ', '```'],
+    ['a table line full of spaces', ' ', '|a|\n|-'],
+    ['lines of a table', '|a|b|\n|-|-|\n'],
+    ['tags without an end', '<role>\n'],
+    ['quotes', '> '],
+    ['lists', '- '],
+    ['short items', '- a\n'],
+    ['short paragraphs', 'a\n\n'],
+    ['headings', '# a\n'],
+  ])('an AI that has lost its way and writes %s does not stop the panel', (_, sign, start = '') => {
+    const text = `${start}${sign.repeat(Math.ceil(50_000 / sign.length))}the end \``;
+    const began = performance.now();
+    expect(words(text)).toContain('the end');
+    // Without limits some of these take minutes
+    expect(performance.now() - began).toBeLessThan(3000);
+  });
+
+  it('thousands of different tags do not stop it either', () => {
+    const text = `${Array.from({ length: 20_000 }, (_, i) => `<t${i}>`).join('\n')}\nthe end`;
+    const began = performance.now();
+    expect(words(text)).toContain('<t19999> the end');
+    expect(performance.now() - began).toBeLessThan(3000);
+  });
+
+  it('a long paragraph keeps its styles, line by line', () => {
+    const line = `${'word '.repeat(60)}**bold** end\n`;
+    expect(html(line.repeat(10)).match(/<strong/g)).toHaveLength(10);
+  });
+
   it('does not go on forever into itself', () => {
     const deep = '> '.repeat(200) + 'end';
     expect(words(deep)).toContain('end');

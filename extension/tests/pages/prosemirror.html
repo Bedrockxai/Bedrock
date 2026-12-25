@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>ProseMirror</title>
+    <style>
+      body { margin: 0; font: 16px/1.5 system-ui; background: #212121; color: #eee; }
+      main { max-width: 700px; margin: 80px auto; }
+      form { border: 1px solid #8884; border-radius: 20px; padding: 12px; }
+      .box, textarea { width: 100%; min-height: 60px; max-height: 220px; overflow: auto; box-sizing: border-box; border: 0; background: transparent; color: inherit; font: inherit; outline: none; white-space: pre-wrap; }
+      .box p { margin: 0; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>ProseMirror</h1>
+      <form>
+        <div id="editor"></div>
+        <button id="send" type="submit">Send</button>
+      </form>
+    </main>
+    <script type="module" src="./prosemirror.ts"></script>
+  </body>
+</html>

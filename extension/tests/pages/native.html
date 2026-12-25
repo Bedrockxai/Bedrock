@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Ordinary boxes</title>
+    <style>
+      body { font: 16px/1.5 system-ui; }
+      textarea { width: 500px; height: 120px; }
+      #small { width: 200px; height: 40px; }
+    </style>
+  </head>
+  <body>
+    <form>
+      <input id="search" type="search" aria-label="Search" />
+      <input id="line" type="text" aria-label="Title" />
+      <input id="password" type="password" aria-label="Password" />
+      <input id="mail" type="email" aria-label="Email" />
+      <input id="card" type="text" name="cardnumber" autocomplete="cc-number" aria-label="Card number" />
+      <input id="code" type="text" autocomplete="one-time-code" aria-label="Code" />
+      <textarea id="small" aria-label="Note"></textarea>
+      <textarea id="big" aria-label="Description"></textarea>
+      <textarea id="locked" readonly aria-label="Locked">locked</textarea>
+      <button id="send" type="submit">Send</button>
+    </form>
+    <script type="module">
+      import { startReport } from './report.ts';
+      startReport(() => document.querySelector('#big').value);
+    </script>
+  </body>
+</html>

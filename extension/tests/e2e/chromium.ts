@@ -42,6 +42,17 @@ export class SidePanel {
     return reply.result?.result?.value as T;
   }
 
+  /** Sends a message the way the panel does and returns the answer. */
+  async ask<T>(message: object): Promise<T> {
+    const answer = await this.run(async (m: object) => {
+      const { chrome } = globalThis as unknown as { chrome: { windows: { getCurrent(): Promise<{ id: number }> }; runtime: { sendMessage(m: object): Promise<unknown> } } };
+      return chrome.runtime.sendMessage({ windowId: (await chrome.windows.getCurrent()).id, ...m, requestId: crypto.randomUUID() });
+    }, message);
+    const envelope = answer as { ok: boolean; value?: T; code?: string };
+    if (!envelope?.ok) throw new Error(`Refused: ${JSON.stringify(answer)}`);
+    return envelope.value as T;
+  }
+
   text(): Promise<string> {
     return this.run(() => document.body.innerText);
   }
@@ -80,6 +91,7 @@ export interface Extension {
   clickToolbarButton(page: Page): Promise<void>;
   sidePanel(): Promise<SidePanel>;
   sidePanelOpen(): Promise<boolean>;
+  closeSidePanel(): Promise<void>;
 }
 
 export async function launch(build = '.output/chrome-mv3-test', options: { scheme?: 'dark' | 'light'; reducedMotion?: 'reduce' } = {}): Promise<Extension & { close(): Promise<void> }> {
@@ -113,6 +125,12 @@ export async function launch(build = '.output/chrome-mv3-test', options: { schem
       await root.send('Extensions.triggerAction', { id, targetId: tab.targetId });
     },
     sidePanelOpen: async () => Boolean(await panelTarget()),
+    async closeSidePanel() {
+      for (let target = await panelTarget(); target; target = await panelTarget()) {
+        await root.send('Target.closeTarget', { targetId: target.targetId });
+        await new Promise((done) => setTimeout(done, 50));
+      }
+    },
     async sidePanel() {
       const end = Date.now() + 5000;
       let target = await panelTarget();

@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'nod
 import { connect, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { test as base } from '@playwright/test';
 
 /**
  * Drives a real Firefox through Marionette, the protocol built into it. Playwright cannot load extensions in Firefox, and
@@ -125,6 +126,19 @@ export class Firefox {
     await this.send('WebDriver:Navigate', { url });
   }
 
+  current(): Promise<string> {
+    return this.value('WebDriver:GetWindowHandle') as Promise<string>;
+  }
+
+  async switchTo(handle: string) {
+    await this.send('WebDriver:SwitchToWindow', { handle, focus: true });
+  }
+
+  /** Closes the tab the test is in. Afterwards a test has to say where to go on. */
+  async closeTab() {
+    await this.send('WebDriver:CloseWindow');
+  }
+
   /** Opens one of the extension's own pages in a new tab. The normal way of going there is not allowed for tests. */
   async openExtensionPage(path: string) {
     const before = await this.handles();
@@ -134,7 +148,8 @@ export class Firefox {
     }, extensionPage(path));
     await this.until(async () => (await this.handles()).length > before.length);
     const handle = (await this.handles()).find((h) => !before.includes(h));
-    await this.send('WebDriver:SwitchToWindow', { handle, focus: true });
+    if (!handle) throw new Error('The page did not open');
+    await this.switchTo(handle);
     await this.until(() => this.run(() => document.readyState === 'complete' && location.protocol === 'moz-extension:'));
   }
 
@@ -158,6 +173,18 @@ export class Firefox {
     const out = (await this.value('WebDriver:ExecuteAsyncScript', { script, args, scriptTimeout: 30_000, newSandbox: true })) as { v: T; e?: string };
     if (out.e !== undefined) throw new Error(out.e);
     return out.v;
+  }
+
+  /** Sends a message the way the panel does and returns the answer. The test has to be in one of the extension's pages. */
+  async ask<T>(message: object): Promise<T> {
+    const answer = await this.run(async (json: string) => {
+      const { browser } = globalThis as unknown as { browser: { windows: { getCurrent(): Promise<{ id: number }> }; runtime: { sendMessage(m: object): Promise<unknown> } } };
+      const windowId = (await browser.windows.getCurrent()).id;
+      return JSON.stringify(await browser.runtime.sendMessage({ windowId, ...(JSON.parse(json) as object), requestId: crypto.randomUUID() }));
+    }, JSON.stringify(message));
+    const envelope = JSON.parse(answer) as { ok: boolean; value?: T };
+    if (!envelope?.ok) throw new Error(`Refused: ${answer}`);
+    return envelope.value as T;
   }
 
   /** Runs in the browser itself: toolbar, sidebar, tabs. */
@@ -188,8 +215,40 @@ export class Firefox {
     });
   }
 
+  closeSidebar(): Promise<void> {
+    return this.chrome(() => (window as unknown as { SidebarController: { hide(): void } }).SidebarController.hide());
+  }
+
+  /** Alt and a letter, pressed in the browser and not only in the page, so that menus and shortcuts get it. */
+  altKey(letter: string): Promise<void> {
+    return this.chrome((key: string) => {
+      interface Processor {
+        beginInputTransactionForTests(win: Window): boolean;
+        keydown(event: KeyboardEvent): number;
+        keyup(event: KeyboardEvent): void;
+      }
+      const { classes, interfaces } = (globalThis as unknown as { Components: { classes: Record<string, { createInstance(type: unknown): Processor }>; interfaces: Record<string, unknown> } }).Components;
+      const keys = classes['@mozilla.org/text-input-processor;1']!.createInstance(interfaces.nsITextInputProcessor);
+      keys.beginInputTransactionForTests(window);
+      const alt = new window.KeyboardEvent('', { key: 'Alt', code: 'AltLeft', keyCode: 18 });
+      const other = new window.KeyboardEvent('', { key, code: `Key${key.toUpperCase()}`, keyCode: key.toUpperCase().charCodeAt(0) });
+      keys.keydown(alt);
+      keys.keydown(other);
+      keys.keyup(other);
+      keys.keyup(alt);
+    }, letter);
+  }
+
+  /** Opens the menu of the right mouse button at this place and chooses our line in it. */
+  async chooseFromMenu(x: number, y: number) {
+    await this.clickAt(x, y, 2);
+    const ours = 'extension_bedrockxai_com-menuitem-_write-with-bedrock';
+    await this.until(() => this.chrome((id: string) => (document.getElementById('contentAreaContextMenu') as unknown as { state: string }).state === 'open' && document.getElementById(id) !== null, ours), 'the menu');
+    await this.chrome((id: string) => (document.getElementById('contentAreaContextMenu') as unknown as { activateItem(item: Element | null): void }).activateItem(document.getElementById(id)), ours);
+  }
+
   /** A real mouse click, the kind the page cannot tell from a person's. */
-  async clickAt(x: number, y: number) {
+  async clickAt(x: number, y: number, button: 0 | 2 = 0) {
     await this.send('WebDriver:PerformActions', {
       actions: [
         {
@@ -198,8 +257,8 @@ export class Firefox {
           parameters: { pointerType: 'mouse' },
           actions: [
             { type: 'pointerMove', duration: 0, x: Math.round(x), y: Math.round(y), origin: 'viewport' },
-            { type: 'pointerDown', button: 0 },
-            { type: 'pointerUp', button: 0 },
+            { type: 'pointerDown', button },
+            { type: 'pointerUp', button },
           ],
         },
       ],
@@ -229,3 +288,17 @@ export class Firefox {
 }
 
 export const extensionPage = (path: string) => `moz-extension://${FIREFOX_UUID}${path}`;
+
+/** One Firefox for all tests that run after each other. */
+export const test = base.extend<object, { firefox: Firefox }>({
+  firefox: [
+    // eslint-disable-next-line no-empty-pattern -- Playwright wants the first argument written like this
+    async ({}, use) => {
+      const firefox = await Firefox.start('.output/firefox-mv3-test');
+      await use(firefox);
+      await firefox.close();
+    },
+    { scope: 'worker', timeout: 40_000 },
+  ],
+});
+export { expect } from '@playwright/test';

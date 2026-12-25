@@ -33,7 +33,7 @@ Server, all on `api/user/profile.ts` because no new function fits the plan:
 
 Errors: `{ error, code }` with status 400 and `EXTENSION_CODE_INVALID` (unknown, used, too old, wrong verifier: always the same answer), 401 and `EXTENSION_SESSION_ENDED` (refresh token unknown, used twice, or switched off).
 
-**Something to try it with:** `extension/tests/e2e/account.ts` on the branch `agent/extension` is a small working version of the page and the four actions. The browser tests of the extension run against it (`tests/e2e/chromium/account.spec.ts`), so they can also be run against the real thing later.
+**Something to try it with:** `extension/tests/e2e/account.ts` on the branch `agent/extension` is a small working version of the page and the four actions. The browser tests of the extension run against it (`tests/e2e/chromium/account.e2e.ts`), so they can also be run against the real thing later.
 
 **Security:**
 

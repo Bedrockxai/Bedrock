@@ -18,7 +18,7 @@ Phases 0 to 5 are done. The Bedrock button stands next to the text box of the fi
 1. ChatGPT, Claude and Lovable on their live pages. Atharva runs the check build once in their own browser (`docs/TEST_MATRIX.md`, "Trying a site yourself"). Then: put the drawings from the report into `tests/fixtures/sites`, fill in the matrix, and fix what the report shows. A site that does not work well gets `button: false` in `src/sites/hosts.ts`. The shortcut, the menu and the toolbar button stay.
 2. **For the Security agent:** please review `docs/SECURITY_REVIEW.md`. Its last section names the five places to look at first.
 3. The Android app's Markdown reader (`src/lib/markdown.ts`) has no limits. A prompt with thousands of the same sign, or a heading with thousands of spaces, stops it (`docs/SECURITY_REVIEW.md`, "What I changed"). For the Mobile agent. The extension has limits around its copy (`src/lib/reader.ts`).
-4. Signing in with the real website. Blocked by EXT-REQ-01 (server and website). When it is live: build with `WXT_SIGN_IN=on`, run `tests/e2e/chromium/account.spec.ts` against it, change `signIn` in `wxt.config.ts`, the manifest test and `docs/PRIVACY.md`.
+4. Signing in with the real website. Blocked by EXT-REQ-01 (server and website). When it is live: build with `WXT_SIGN_IN=on`, run `tests/e2e/chromium/account.e2e.ts` against it, change `signIn` in `wxt.config.ts`, the manifest test and `docs/PRIVACY.md`.
 5. The new contract on the branch `agent/backend` (length of the prompt, quality, assumptions). Not live yet. The extension ignores the new fields. Preview deployments ask for a Vercel login, so nothing was tried there.
 
 ## Differences from the brief

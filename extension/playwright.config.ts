@@ -6,6 +6,8 @@ import { defineConfig } from '@playwright/test';
  */
 export default defineConfig({
   testDir: 'tests/e2e',
+  // Not `.spec.ts`: the website's own runner looks for those in the whole repository
+  testMatch: '**/*.e2e.ts',
   globalSetup: './tests/e2e/setup.ts',
   workers: 2,
   fullyParallel: false,

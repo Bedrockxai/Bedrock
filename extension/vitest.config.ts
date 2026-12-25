@@ -10,7 +10,8 @@ export default defineConfig({
     __CHECK_BUILD__: 'false',
   },
   test: {
-    include: ['tests/unit/**/*.test.{ts,tsx}', 'tests/security/**/*.test.ts'],
+    // Not `.test.ts` and `.spec.ts`: the website's own runner looks for those in the whole repository
+    include: ['tests/unit/**/*.unit.{ts,tsx}', 'tests/security/**/*.unit.ts'],
     mockReset: true,
     restoreMocks: true,
     coverage: {

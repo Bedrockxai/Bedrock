@@ -2,7 +2,7 @@
 
 Version 1.0.0. Every permission the packages ask for, and why. The short texts under "For the store form" can be pasted as they are.
 
-A test compares the finished packages with this list (`tests/security/manifest.test.ts`). A new permission needs a line here and in `CHANGELOG.md` first.
+A test compares the finished packages with this list (`tests/security/manifest.unit.ts`). A new permission needs a line here and in `CHANGELOG.md` first.
 
 | | Chrome, Edge | Firefox | Safari |
 |---|---|---|---|

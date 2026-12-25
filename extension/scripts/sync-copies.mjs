@@ -1,5 +1,5 @@
 // Bedrock already has these files elsewhere. They are copied as they are and never changed here, so the extension
-// cannot drift away from the website and the app without anyone noticing (tests/unit/copies.test.ts).
+// cannot drift away from the website and the app without anyone noticing (tests/unit/copies.unit.ts).
 //   node scripts/sync-copies.mjs           copies
 //   node scripts/sync-copies.mjs --check   only says whether a source has changed
 import { execFileSync } from 'node:child_process';

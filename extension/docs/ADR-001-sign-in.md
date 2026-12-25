@@ -47,7 +47,7 @@ What this stops:
 
 **`storage.local` is not encrypted.** Somebody with access to the computer account can read it from disk, the same as the browser's own cookies. That is why the refresh token must be limited to what the extension needs: questions, writing, changes, saved prompts, and reading the profile. Never payments, never deleting the account.
 
-Who can read them (tried out in Chromium 161 and Firefox 162, `tests/e2e/*/account.spec.ts`):
+Who can read them (tried out in Chromium 161 and Firefox 162, `tests/e2e/*/account.e2e.ts`):
 
 | | A web page | Our own script in a page | The panel and the background |
 |---|---|---|---|

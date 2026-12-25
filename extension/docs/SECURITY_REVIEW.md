@@ -17,24 +17,24 @@ The most likely attackers are a script in a page we work on, another website, an
 
 | Attack | What happened | Test |
 |---|---|---|
-| Our script in a page asks the background for a token | Refused. Only pages of the extension may ask, and the browser says who is asking, not the message | `account.spec.ts` in both browsers, `receive.test.ts` |
-| The same script reads the stored tokens | Chrome and Edge: closed to it. **Firefox: the long-lived token can be read there**, see below | `account.spec.ts` |
-| A page presses our button with a script: clicks, mouse events, keys | Nothing opens. Only events that the browser marks as made by a person count | `button-use.spec.ts` |
-| A page looks into the button or the drawer | It sees one empty element. No text, no address, no frame in its list of frames | `button-use.spec.ts`, `firefox/button.spec.ts` |
-| A page puts our drawer into a frame of its own, without a key, with a made-up key, with an old one | An empty page that does nothing. A key fits one tab and works once | `firefox/button.spec.ts`, `hosts-open.test.ts` |
-| A page finds out the drawer's address from the list of loaded files. In Firefox this address is different for every person, so it would be a mark to recognise them by | Not in the list, not in a message, not in the page | `firefox/button.spec.ts` |
-| A website sends a false message on the connect page, or a code that belongs to somebody else | Refused: wrong origin, wrong window, wrong shape or unknown `state` | `connect.test.ts`, `account.spec.ts` |
-| Look-alike addresses: `chatgpt.com.example.org`, `notchatgpt.com`, `http://`, another port | Treated as any other page: no button, no script | `hosts.test.ts`, `chat.test.ts` |
-| A prompt with `<script>`, `onerror`, an SVG with a script, a frame, `javascript:` and `data:` links, a picture from another server | Shown as text. Nothing runs and nothing is loaded, in the panel and in the page it is put into | `security.spec.ts`, `markdown.test.tsx` |
-| A prompt that keeps the panel busy: the same sign or line thousands of times | **It did stop the panel.** Fixed, see below | `markdown.test.tsx` |
-| Something in the extension talks to another server | One host in a whole run, from the first press to the changed prompt, recorded outside of the browser | `security.spec.ts` |
-| The page's address or title leaves the browser | No. The server is not even told on which site the person is | `security.spec.ts`, `flows.spec.ts` |
-| The text of the box is read before the person asks for it | No. While a person types nothing is sent, stored or worked out. The script only looks whether the box is empty | `button-use.spec.ts` |
-| Putting a prompt in sends the message | 0 sent forms, 0 Enter keys, 0 messages, in four kinds of editors and on the live pages of Bolt and v0 | `insert.spec.ts`, `docs/TEST_MATRIX.md` |
-| A password, a card number or a one-time code is read | Refused, also when the person has clicked into it | `fields.test.ts` |
-| Another box is filled than the one that was read | The box has a random number that only its own page knows. Another page, a new page in the same tab or a changed text: the person is asked, or offered to copy | `runtime.test.ts`, `flows.spec.ts` |
-| Code from outside gets into the panel | The browser's rules for our pages allow only files of the package. No `eval`, no key, no source map and no other address in the built files | `manifest.test.ts`, `scripts/check-bundle.mjs` |
-| A new permission comes in unnoticed | A test compares the four packages with a saved list | `manifest.test.ts` |
+| Our script in a page asks the background for a token | Refused. Only pages of the extension may ask, and the browser says who is asking, not the message | `account.e2e.ts` in both browsers, `receive.unit.ts` |
+| The same script reads the stored tokens | Chrome and Edge: closed to it. **Firefox: the long-lived token can be read there**, see below | `account.e2e.ts` |
+| A page presses our button with a script: clicks, mouse events, keys | Nothing opens. Only events that the browser marks as made by a person count | `button-use.e2e.ts` |
+| A page looks into the button or the drawer | It sees one empty element. No text, no address, no frame in its list of frames | `button-use.e2e.ts`, `firefox/button.e2e.ts` |
+| A page puts our drawer into a frame of its own, without a key, with a made-up key, with an old one | An empty page that does nothing. A key fits one tab and works once | `firefox/button.e2e.ts`, `hosts-open.unit.ts` |
+| A page finds out the drawer's address from the list of loaded files. In Firefox this address is different for every person, so it would be a mark to recognise them by | Not in the list, not in a message, not in the page | `firefox/button.e2e.ts` |
+| A website sends a false message on the connect page, or a code that belongs to somebody else | Refused: wrong origin, wrong window, wrong shape or unknown `state` | `connect.unit.ts`, `account.e2e.ts` |
+| Look-alike addresses: `chatgpt.com.example.org`, `notchatgpt.com`, `http://`, another port | Treated as any other page: no button, no script | `hosts.unit.ts`, `chat.unit.ts` |
+| A prompt with `<script>`, `onerror`, an SVG with a script, a frame, `javascript:` and `data:` links, a picture from another server | Shown as text. Nothing runs and nothing is loaded, in the panel and in the page it is put into | `security.e2e.ts`, `markdown.unit.tsx` |
+| A prompt that keeps the panel busy: the same sign or line thousands of times | **It did stop the panel.** Fixed, see below | `markdown.unit.tsx` |
+| Something in the extension talks to another server | One host in a whole run, from the first press to the changed prompt, recorded outside of the browser | `security.e2e.ts` |
+| The page's address or title leaves the browser | No. The server is not even told on which site the person is | `security.e2e.ts`, `flows.e2e.ts` |
+| The text of the box is read before the person asks for it | No. While a person types nothing is sent, stored or worked out. The script only looks whether the box is empty | `button-use.e2e.ts` |
+| Putting a prompt in sends the message | 0 sent forms, 0 Enter keys, 0 messages, in four kinds of editors and on the live pages of Bolt and v0 | `insert.e2e.ts`, `docs/TEST_MATRIX.md` |
+| A password, a card number or a one-time code is read | Refused, also when the person has clicked into it | `fields.unit.ts` |
+| Another box is filled than the one that was read | The box has a random number that only its own page knows. Another page, a new page in the same tab or a changed text: the person is asked, or offered to copy | `runtime.unit.ts`, `flows.e2e.ts` |
+| Code from outside gets into the panel | The browser's rules for our pages allow only files of the package. No `eval`, no key, no source map and no other address in the built files | `manifest.unit.ts`, `scripts/check-bundle.mjs` |
+| A new permission comes in unnoticed | A test compares the four packages with a saved list | `manifest.unit.ts` |
 | A package from npm with a known hole | None in what is shipped. Two in the tools, see below | `npm audit` |
 
 ## What I changed

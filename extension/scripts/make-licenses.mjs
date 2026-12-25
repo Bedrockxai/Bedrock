@@ -1,5 +1,5 @@
 // Writes public/licenses.txt: Bedrock's own licence and those of all code that ends up in the packages. MIT and ISC ask
-// for that. Run it after a package gets a new version (tests/unit/copies.test.ts notices): node scripts/make-licenses.mjs
+// for that. Run it after a package gets a new version (tests/unit/copies.unit.ts notices): node scripts/make-licenses.mjs
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 const PARTS = ['react', 'react-dom', 'scheduler', 'zod', 'lucide-react', 'wxt', '@wxt-dev/browser', 'tailwindcss'];

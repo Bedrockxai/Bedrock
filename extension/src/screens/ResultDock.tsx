@@ -5,6 +5,7 @@ import { explain, explainRefusal } from '../app/explain';
 import type { FlowOf } from '../app/state';
 import { useApp, useStore } from '../app/useApp';
 import type { Deliver } from '../app/useDeliver';
+import { useSignIn } from '../app/useSignIn';
 import { Button } from '../components/Button';
 import { Composer } from '../components/Composer';
 import { Notice } from '../components/Notice';
@@ -19,6 +20,7 @@ function Word({ flow, deliver, onActed }: { flow: Flow; deliver: Deliver; onActe
   const { panel, ui, outside } = useApp();
   const { problem, refusal, ending, summary, earlier, opened } = flow;
   const time = useClock(problem?.retryAt);
+  const signIn = useSignIn();
   // What it says goes away with the press, and the focus must not go with it
   const then = (act: () => unknown) => () => {
     act();
@@ -33,10 +35,13 @@ function Word({ flow, deliver, onActed }: { flow: Flow; deliver: Deliver; onActe
   const change = flow.instruction.trim() !== '';
   if (problem) {
     const { code, count, limit } = problem;
+    if (code === 'SIGNED_OUT') {
+      const [text, label, run] = SIGN_IN ? [signIn.going ? en.signIn.going : explain(problem, time), en.signIn.go, signIn.start] : [explain(problem, time), en.menu.web, () => void outside.openWeb('/')];
+      return <Notice bad text={text} action={{ label, run }} />;
+    }
     const words = !change ? explain(problem, time) : code === 'CUT_OFF' ? en.error.changeCutOff : code === 'TOO_LONG' && count && limit === LIMITS.prompt ? en.error.promptTooLong(count, limit) : `${explain(problem, time)} ${en.error.kept}`;
     const again = { label: change ? en.error.again : en.result.again, run: then(() => panel.send({ type: change ? 'change' : 'write' })), disabled: problem.retryAt !== undefined && time < problem.retryAt };
-    const action =
-      code === 'SIGNED_OUT' ? { label: SIGN_IN ? en.error.signIn : en.menu.web, run: () => void outside.openWeb('/') } : code === 'QUOTA' && problem.plans ? { label: en.error.plans, run: () => void outside.openWeb('/pricing') } : code === 'TOO_LONG' || (code === 'CUT_OFF' && change) ? null : again;
+    const action = code === 'QUOTA' && problem.plans ? { label: en.error.plans, run: () => void outside.openWeb('/pricing') } : code === 'TOO_LONG' || (code === 'CUT_OFF' && change) ? null : again;
     return <Notice bad text={words} {...(action ? { action } : {})} />;
   }
   if (ending !== 'finished') return <Notice text={ending === 'stopped' ? en.result.stopped : en.result.cutOff} {...(opened ? {} : { action: { label: en.result.again, run: () => panel.send({ type: 'write' }) } })} />;

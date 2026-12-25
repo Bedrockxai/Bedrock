@@ -32,6 +32,8 @@ export type FlowEvent =
   | { type: 'change' }
   | { type: 'undoChange' }
   | { type: 'open'; recent: Recent }
+  /** Also when it happened in another window of the browser. */
+  | { type: 'signedIn' }
   | { type: 'asked'; questions: Question[] }
   | { type: 'refused'; refusal: Refusal }
   | { type: 'text'; text: string }
@@ -138,6 +140,8 @@ export function step(s: Flow, e: FlowEvent): Flow {
     case 'error':
       if (e.type === 'retry') return s.from;
       if (e.type === 'back') return s.from.screen === 'writing' ? beforeWriting(s.from) : home(s.from.mode, s.from.idea);
+      // The questions come by themselves now. Writing waits for the person, because it uses up the allowance
+      if (e.type === 'signedIn' && s.error.code === 'SIGNED_OUT') return s.from.screen === 'writing' ? beforeWriting(s.from) : s.from;
       return s;
     default:
       return assertNever(s);
@@ -210,6 +214,8 @@ function onResult(s: FlowOf<'result'>, e: FlowEvent): Flow {
     }
     case 'write':
       return s.opened ? s : writing(s);
+    case 'signedIn':
+      return s.problem?.code === 'SIGNED_OUT' ? { ...s, problem: null } : s;
     case 'back':
       return s.questions.length ? { screen: 'review', ...only(s) } : s;
     case 'editIdea':

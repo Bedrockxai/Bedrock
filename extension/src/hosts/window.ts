@@ -19,11 +19,17 @@ export function openWindow(windowId: number): Promise<void> {
 }
 
 async function show(url: string): Promise<void> {
-  // The browser only tells us the addresses of pages we have access to. Our own are always among them
-  const open = (await browser.tabs.query({})).find((tab) => tab.url === url || tab.pendingUrl === url);
-  if (open?.id !== undefined) {
-    await browser.tabs.update(open.id, { active: true });
-    await browser.windows?.update(open.windowId, { focused: true });
-  } else if (typeof browser.windows?.create === 'function') await browser.windows.create({ url, type: 'popup', width: 440, height: 760 });
+  if (await toFront(url)) return;
+  if (typeof browser.windows?.create === 'function') await browser.windows.create({ url, type: 'popup', width: 440, height: 760 });
   else await browser.tabs.create({ url });
+}
+
+/** Shows the tab with exactly this address. False when there is none. */
+export async function toFront(url: string): Promise<boolean> {
+  // The browser only tells us the addresses of pages we have access to: our own and those of Bedrock and the five sites
+  const open = (await browser.tabs.query({})).find((tab) => tab.url === url || tab.pendingUrl === url);
+  if (open?.id === undefined) return false;
+  await browser.tabs.update(open.id, { active: true });
+  await browser.windows?.update(open.windowId, { focused: true });
+  return true;
 }

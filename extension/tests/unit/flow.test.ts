@@ -7,6 +7,7 @@ import { ID } from './samples';
 const { home: atHome, loadingQuestions, refused, question, review, writing, interrupted, result, refining, error } = states;
 const run = (from: Flow, ...events: FlowEvent[]) => events.reduce(step, from);
 const TIMEOUT = { code: 'TIMEOUT' } as const;
+const SIGNED_OUT = { code: 'SIGNED_OUT' } as const;
 const REFUSAL = { reason: 'not_allowed', examples: [], canOverride: false };
 
 /** From, what happens, to. `toMatchObject` for `to`. */
@@ -87,6 +88,13 @@ const table: [string, Flow, FlowEvent, object][] = [
   ['error: back to the idea', error, { type: 'back' }, home('coding_agent', IDEA)],
   ['error: write again with every answer', { ...error, from: writing }, { type: 'retry' }, { ...writing }],
   ['error: back to the answers', { ...error, from: writing }, { type: 'back' }, { ...review }],
+
+  ['signed in: the questions come by themselves', { ...error, error: SIGNED_OUT }, { type: 'signedIn' }, { ...loadingQuestions }],
+  ['signed in: writing waits for the person', { ...error, from: writing, error: SIGNED_OUT }, { type: 'signedIn' }, { ...review }],
+  ['signed in: writing without questions waits as well', { ...error, from: { ...writing, questions: [], answers: {} }, error: SIGNED_OUT }, { type: 'signedIn' }, home('coding_agent', IDEA)],
+  ['signed in: another fault stays', error, { type: 'signedIn' }, { ...error }],
+  ['signed in: the change can be sent again', { ...result, instruction: 'shorter', problem: SIGNED_OUT }, { type: 'signedIn' }, { ...result, instruction: 'shorter' }],
+  ['signed in: another problem stays', { ...result, problem: TIMEOUT }, { type: 'signedIn' }, { screen: 'result', problem: TIMEOUT }],
 ];
 
 describe('step', () => {

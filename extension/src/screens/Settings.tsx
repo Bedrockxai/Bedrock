@@ -5,10 +5,11 @@ import { Row } from '../components/Row';
 import { SegmentedControl } from '../components/SegmentedControl';
 import { Sheet } from '../components/Sheet';
 import { Toggle } from '../components/Toggle';
-import { SOURCE_URL } from '../config';
+import { SIGN_IN, SOURCE_URL } from '../config';
 import { SITES } from '../sites/hosts';
 import { Background, TextSize, type Settings as Values } from '../storage/settings';
 import { en } from '../strings/en';
+import { AccountGroup } from './AccountGroup';
 import { SubPage } from './Frame';
 
 /** The keys can be changed in the browser while this page is open. */
@@ -84,6 +85,8 @@ export default function Settings() {
         <Toggle title={words.keepDrafts} detail={words.keepDraftsDetail} on={values.keepDrafts} onChange={keep} />
         <Row title={words.clear} detail={words.clearDetail} danger onClick={clear} />
       </Group>
+
+      {SIGN_IN && <AccountGroup />}
 
       <Group title={words.about}>
         <p className="flex min-h-[3.25rem] items-center justify-between px-3 text-action font-medium">

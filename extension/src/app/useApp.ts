@@ -1,5 +1,7 @@
 import { createContext, useContext, useSyncExternalStore } from 'react';
+import type { Library } from '../api/prompts';
 import type { Store } from '../lib/store';
+import type { SignedIn } from '../storage/account';
 import type { Settings } from '../storage/settings';
 import { en } from '../strings/en';
 import type { Outside } from './outside';
@@ -13,12 +15,16 @@ export interface Shared {
   /** The settings page of the browser has none. */
   panel: Panel | null;
   settings: Store<Settings>;
+  /** Null: nobody is signed in. */
+  account: Store<SignedIn | null>;
   ui: Ui;
   outside: Outside;
   host: Host;
 }
 export interface AppParts extends Shared {
   panel: Panel;
+  /** The prompts in the person's account. */
+  library: Library;
 }
 
 export const AppContext = createContext<Shared | null>(null);
@@ -29,10 +35,11 @@ export function useShared(): Shared {
   return app;
 }
 
+const isWhole = (app: Shared): app is AppParts => app.panel !== null;
 export function useApp(): AppParts {
-  const { panel, ...shared } = useShared();
-  if (!panel) throw new Error('This screen needs a panel');
-  return { ...shared, panel };
+  const app = useShared();
+  if (!isWhole(app)) throw new Error('This screen needs a panel');
+  return app;
 }
 
 /** For everything that leaves the prompt on the screen. It asks first when that prompt would be gone. */

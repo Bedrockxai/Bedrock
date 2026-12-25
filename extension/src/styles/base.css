@@ -122,6 +122,13 @@
   animation: breathe 1.6s ease-in-out infinite !important;
 }
 
+/* The app's field of dots. It leaves the middle free for what is written there. */
+.dots {
+  background:
+    radial-gradient(circle, var(--bg) 0%, color-mix(in srgb, var(--bg) 88%, transparent) 20%, transparent 52%),
+    url('/dots.svg');
+}
+
 /* A title and what belongs to it. When it scrolls into sight, the edges of the panel do not touch it. */
 [data-together] {
   scroll-margin-block: 1.25rem;

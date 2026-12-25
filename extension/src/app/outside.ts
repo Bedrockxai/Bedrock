@@ -1,7 +1,9 @@
 import { browser } from 'wxt/browser';
 import { SUPPORT_MAIL, WEB_ORIGIN } from '../config';
 import { detectCapabilities } from '../hosts/capabilities';
-import { clearLocal, forgetPrompts } from '../storage/clear';
+import { toFront } from '../hosts/window';
+import { sendToExtension } from '../messaging/send';
+import { clearLocal, deletePrompts, forgetPrompts } from '../storage/clear';
 import { recentPrompts, removeRecent } from '../storage/recent';
 
 /** Everything the screens want from the browser. They never call it themselves, so they can be tested without one. */
@@ -9,8 +11,16 @@ export const outside = {
   version: (): string => browser.runtime.getManifest().version,
 
   /** A page of the Bedrock website, in a new tab. */
-  openWeb: (path: '/' | '/privacy' | '/terms' | '/pricing') => browser.tabs.create({ url: WEB_ORIGIN + path }),
+  openWeb: (path: '/' | '/privacy' | '/terms' | '/pricing' | '/app/settings') => browser.tabs.create({ url: WEB_ORIGIN + path }),
   openTab: (url: string) => browser.tabs.create({ url }),
+
+  /** Opens the page of the website where the person connects the extension to their account. */
+  async signIn(): Promise<void> {
+    const { url } = await sendToExtension({ type: 'panel/signIn' });
+    if (!(await toFront(url))) await browser.tabs.create({ url });
+  },
+  /** False: the account is gone from this device, but the server could not be told. */
+  signOut: async (): Promise<boolean> => (await sendToExtension({ type: 'panel/signOut' })).told,
 
   /** The person's own mail program. Nothing of the prompt goes into the mail by itself. */
   mail(subject: string) {
@@ -62,6 +72,7 @@ export const outside = {
   recents: recentPrompts,
   removeRecent,
   forgetPrompts,
+  deletePrompts,
   clearLocal,
 };
 export type Outside = typeof outside;

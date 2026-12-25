@@ -1,4 +1,3 @@
-import { SIGN_IN } from '../config';
 import { explain } from '../app/explain';
 import type { FlowOf } from '../app/state';
 import { useApp, useStore } from '../app/useApp';
@@ -21,7 +20,8 @@ export function ErrorScreen({ flow: { from, error } }: { flow: FlowOf<'error'> }
   const back = () => panel.send({ type: 'back' });
 
   const main = {
-    SIGNED_OUT: { label: SIGN_IN ? en.error.signIn : en.menu.web, run: () => outside.openWeb('/') },
+    // Only where signing in is not possible yet. Otherwise there is a screen for it (SignIn.tsx)
+    SIGNED_OUT: { label: en.menu.web, run: () => outside.openWeb('/') },
     QUOTA: error.plans ? { label: en.error.plans, run: () => outside.openWeb('/pricing') } : { label: en.error.again, run: retry },
     TOO_LONG: { label: en.error.shorten, run: back },
     CUT_OFF: { label: en.error.writeAgain, run: retry },

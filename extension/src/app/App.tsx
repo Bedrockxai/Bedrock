@@ -9,6 +9,8 @@ import { Loading } from '../screens/Loading';
 import { Question } from '../screens/Question';
 import { Refused } from '../screens/Refused';
 import { Review } from '../screens/Review';
+import { SignIn } from '../screens/SignIn';
+import { SIGN_IN } from '../config';
 import { en } from '../strings/en';
 import { Overlays } from './Overlays';
 import { pageOf } from './pages';
@@ -34,7 +36,7 @@ function Screen({ flow }: { flow: Flow }) {
     case 'interrupted':
       return <Interrupted flow={flow} />;
     case 'error':
-      return <ErrorScreen flow={flow} />;
+      return SIGN_IN && flow.error.code === 'SIGNED_OUT' ? <SignIn flow={flow} /> : <ErrorScreen flow={flow} />;
     default:
       return assertNever(flow);
   }

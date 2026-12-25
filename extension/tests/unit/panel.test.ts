@@ -64,6 +64,20 @@ describe('requests', () => {
     expect(flowOf(panel)).toMatchObject({ screen: 'question', index: 0, questions });
   });
 
+  it('goes on with the questions after signing in, but never writes by itself', async () => {
+    const error = { code: 'SIGNED_OUT' } as const;
+    const panel = open({ ...states.error, error });
+    panel.send({ type: 'signedIn' });
+    await settled();
+    expect(services.ask).toHaveBeenCalledOnce();
+    expect(flowOf(panel)).toMatchObject({ screen: 'question', index: 0 });
+    const writing = open({ ...states.error, from: states.writing, error });
+    writing.send({ type: 'signedIn' });
+    await settled();
+    expect(services.write).not.toHaveBeenCalled();
+    expect(flowOf(writing)).toMatchObject({ screen: 'review', answers: asked.answers });
+  });
+
   it('writes, keeps the prompt in the list and in the draft', async () => {
     const panel = open(states.review);
     panel.send({ type: 'write' });

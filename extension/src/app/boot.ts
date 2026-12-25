@@ -1,14 +1,17 @@
 import { browser } from 'wxt/browser';
 import { createClient } from '../api/client';
+import { createLibrary } from '../api/prompts';
 import { askQuestions } from '../api/questions';
 import { changePrompt } from '../api/refine';
 import { writePrompt } from '../api/synthesize';
-import { API_ORIGIN } from '../config';
+import { askForToken } from '../auth/ask';
+import { API_ORIGIN, SIGN_IN } from '../config';
 import { now, wait } from '../lib/clock';
 import { createStore, type Store } from '../lib/store';
 import type { Capture } from '../messaging/protocol';
 import { listen } from '../messaging/receive';
 import { sendToExtension } from '../messaging/send';
+import { account as signedIn, onAccount, type SignedIn } from '../storage/account';
 import { onCleared } from '../storage/clear';
 import { dropDraft, loadDraft, saveDraft, type Draft } from '../storage/drafts';
 import type { Area } from '../storage/items';
@@ -16,6 +19,7 @@ import { linkOf } from '../storage/links';
 import { migrate } from '../storage/migrations';
 import { addRecent } from '../storage/recent';
 import { onSettings, settings as stored, type Settings } from '../storage/settings';
+import { en } from '../strings/en';
 import { resting } from './flow';
 import { followLook } from './look';
 import { outside } from './outside';
@@ -43,10 +47,17 @@ async function settingsStore(): Promise<Store<Settings>> {
   };
 }
 
+/** Who is signed in. The background writes it down, and it arrives in every open page. */
+async function accountStore(): Promise<Store<SignedIn | null>> {
+  const store = createStore(SIGN_IN ? await signedIn.get() : null);
+  if (SIGN_IN) onAccount(store.set);
+  return store;
+}
+
 export async function bootSettings(): Promise<Shared> {
-  const settings = await settingsStore();
+  const [settings, account] = await Promise.all([settingsStore(), accountStore()]);
   followLook(settings);
-  return { panel: null, settings, ui: createUi(), outside, host: 'options' };
+  return { panel: null, settings, account, ui: createUi(), outside, host: 'options' };
 }
 
 /** The browser window this panel belongs to. A small window of its own was opened for another one. */
@@ -74,13 +85,13 @@ async function lastDraft(area: Area, windowId: number): Promise<Pick<Draft, 'flo
 }
 
 export async function boot(host: Host): Promise<AppParts> {
-  const [settings, { windowId, isPrivate }] = await Promise.all([settingsStore(), place(host)]);
+  const [settings, account, { windowId, isPrivate }] = await Promise.all([settingsStore(), accountStore(), place(host)]);
   followLook(settings);
   const ui = createUi();
   const area = (): Area => (isPrivate || !settings.get().keepDrafts ? 'session' : 'local');
   const draft = await lastDraft(area(), windowId);
 
-  const client = createClient({ origin: API_ORIGIN, version: outside.version(), token: () => Promise.resolve(null), online: () => navigator.onLine });
+  const client = createClient({ origin: API_ORIGIN, version: outside.version(), token: SIGN_IN ? askForToken : () => Promise.resolve(null), online: () => navigator.onLine });
   const services: Services = {
     ask: (input, signal) => askQuestions(client, input, signal),
     write: (input, progress, signal) => writePrompt(client, input, progress, signal),
@@ -114,6 +125,16 @@ export async function boot(host: Host): Promise<AppParts> {
     },
   });
   onCleared(() => panel.send({ type: 'new' }));
+  let since = account.get()?.since;
+  account.subscribe(() => {
+    const next = account.get()?.since;
+    // Firefox also tells about a renewal that has changed nothing
+    if (next !== undefined && next !== since) {
+      panel.send({ type: 'signedIn' });
+      ui.toast(en.signIn.done);
+    }
+    since = next;
+  });
   const save = () => void panel.save();
   addEventListener('pagehide', save);
   document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && save());
@@ -123,5 +144,5 @@ export async function boot(host: Host): Promise<AppParts> {
   });
   opened.catch(report('The background did not answer'));
   await Promise.race([opened.catch(() => undefined), wait(OPENING_MS)]);
-  return { panel, settings, ui, outside, host };
+  return { panel, library: createLibrary(client), settings, account, ui, outside, host };
 }

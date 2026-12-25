@@ -1,6 +1,6 @@
 import type * as z from 'zod/mini';
 import { browser } from 'wxt/browser';
-import { SessionKey } from '../messaging/protocol';
+import { SessionKey, schema } from '../messaging/protocol';
 import { sendToExtension } from '../messaging/send';
 
 /** `session` is gone when the browser closes and cannot be read by scripts in pages. `local` stays. */
@@ -36,12 +36,12 @@ export function inTurn<T>(key: string, work: () => Promise<T>): Promise<T> {
  * storage of the session then, so the background reads and writes there for it.
  */
 const byMessage = {
-  get: async (key: string): Promise<Record<string, unknown>> => ({ [key]: (await sendToExtension({ type: 'panel/session', key: SessionKey.parse(key) })).value }),
+  get: async (key: string): Promise<Record<string, unknown>> => ({ [key]: (await sendToExtension({ type: 'panel/session', key: schema(SessionKey).parse(key) })).value }),
   async set(values: Record<string, unknown>): Promise<void> {
-    for (const [key, value] of Object.entries(values)) await sendToExtension({ type: 'panel/session', key: SessionKey.parse(key), value });
+    for (const [key, value] of Object.entries(values)) await sendToExtension({ type: 'panel/session', key: schema(SessionKey).parse(key), value });
   },
   async remove(key: string): Promise<void> {
-    await sendToExtension({ type: 'panel/session', key: SessionKey.parse(key), value: null });
+    await sendToExtension({ type: 'panel/session', key: schema(SessionKey).parse(key), value: null });
   },
 };
 

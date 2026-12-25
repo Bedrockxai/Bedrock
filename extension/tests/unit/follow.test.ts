@@ -18,7 +18,10 @@ let follower: Follower;
 const states: object[] = [];
 const button: PageButton = {
   host: document.createElement('i'),
-  show: (x, y) => void (shown = { x, y }),
+  show(x, y) {
+    shown = { x, y };
+    if (!button.host.isConnected) document.documentElement.append(button.host);
+  },
   hide: () => void (shown = null),
   set: (state) => void states.push(state),
   remove: vi.fn(() => void (shown = null)),
@@ -103,6 +106,63 @@ describe('the button follows the box', () => {
     expect(looks - before).toBeLessThanOrEqual(2);
   });
 
+  it('takes only a short look when something changes far away from the box', async () => {
+    follow();
+    await wait();
+    const before = looks;
+    for (let i = 0; i < 5; i++) {
+      document.body.append(document.createElement('p'));
+      document.body.lastElementChild!.dispatchEvent(new Event('animationend', { bubbles: true }));
+      await wait();
+    }
+    expect(looks).toBe(before);
+    expect(shown).toEqual({ x: 756, y: 672 });
+    get('#card-main').append(document.createElement('p'));
+    await wait();
+    expect(looks).toBeGreaterThan(before);
+    const then = looks;
+    get('#card-main button').dispatchEvent(new Event('transitionend', { bubbles: true }));
+    await wait();
+    expect(looks).toBeGreaterThan(then);
+  });
+
+  it('sees in the short look that the box has got text, a menu lies on the button, or the card has moved', async () => {
+    const far = () => document.body.append(document.createElement('p'));
+    const rarely = 800;
+    follow();
+    await wait();
+    get<HTMLTextAreaElement>('#main').value = 'an app for plants';
+    far();
+    await wait(rarely);
+    expect(states.at(-1)).toEqual({ full: true });
+    document.body.insertAdjacentHTML('beforeend', '<div id="menu" style="position: fixed; z-index: 9" data-size="700 500 200 220">Models</div>');
+    await wait(rarely);
+    expect(shown).toBeNull();
+    get('#menu').remove();
+    await wait();
+    expect(shown).toEqual({ x: 756, y: 672 });
+    place('main', 400, 116);
+    far();
+    await wait(rarely + SETTLED);
+    expect(shown).toEqual({ x: 756, y: 472 });
+  });
+
+  it('looks less often while the page keeps changing far away, and at once when it matters', async () => {
+    follow();
+    await wait();
+    const before = states.length;
+    for (let i = 0; i < 100; i++) {
+      document.body.append(document.createElement('p'));
+      await wait(100);
+    }
+    // Ten seconds
+    expect(states.length - before).toBeGreaterThan(12);
+    expect(states.length - before).toBeLessThan(20);
+    document.body.innerHTML = '<h1>Settings</h1>';
+    await wait(200);
+    expect(shown).toBeNull();
+  });
+
   it('finds the box again when the site builds it anew', async () => {
     follow();
     await wait();
@@ -112,6 +172,14 @@ describe('the button follows the box', () => {
     expect(old.isConnected).toBe(false);
     expect(follower.field).toBe(get('#new'));
     expect(shown).toEqual({ x: 756, y: 372 });
+  });
+
+  it('comes back when the page has thrown it away', async () => {
+    follow();
+    await wait();
+    button.host.remove();
+    await wait();
+    expect(button.host.isConnected).toBe(true);
   });
 
   it('goes away with the box', async () => {

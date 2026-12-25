@@ -1,5 +1,5 @@
 import * as z from 'zod/mini';
-import { SiteId } from '../messaging/protocol';
+import { SiteId, schema } from '../messaging/protocol';
 
 /**
  * What the check build has seen on one page (docs/TEST_MATRIX.md). It goes into a file that a person passes on, so it
@@ -19,7 +19,7 @@ export const Placed = z.object({
 export type Placed = z.infer<typeof Placed>;
 
 const about = {
-  site: SiteId,
+  site: schema(SiteId),
   page: z.enum(['start', 'inside']),
   window: pair,
 };

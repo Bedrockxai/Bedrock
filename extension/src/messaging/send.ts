@@ -1,6 +1,7 @@
+import type * as z from 'zod/mini';
 import { browser } from 'wxt/browser';
 import { uuid } from '../lib/uuid';
-import { Envelope, Replies, type Message, type MessageType, type ReplyTo } from './protocol';
+import { Envelope, Replies, schema, type Message, type MessageType, type ReplyTo } from './protocol';
 
 type Unsent<M extends Message> = M extends Message ? Omit<M, 'requestId'> : never;
 
@@ -17,10 +18,10 @@ export class MessageError extends Error {
 
 function read<T extends MessageType>(type: T, raw: unknown): ReplyTo<T> {
   if (raw === undefined || raw === null) throw new MessageError('NOBODY', type);
-  const envelope = Envelope.safeParse(raw);
+  const envelope = schema(Envelope).safeParse(raw);
   if (!envelope.success) throw new MessageError('BAD_REPLY', type);
   if (!envelope.data.ok) throw new MessageError(envelope.data.code, type);
-  const reply = Replies[type].safeParse(envelope.data.value);
+  const reply = schema<z.ZodMiniType>(Replies[type]).safeParse(envelope.data.value);
   if (!reply.success) throw new MessageError('BAD_REPLY', type);
   return reply.data as ReplyTo<T>;
 }

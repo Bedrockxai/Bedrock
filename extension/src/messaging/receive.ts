@@ -1,7 +1,7 @@
 import { browser } from 'wxt/browser';
 import { isConnectPage } from '../config';
 import { siteOf } from '../sites/hosts';
-import { Message, type Envelope, type MessageOf, type MessageType, type ReplyTo } from './protocol';
+import { readMessage, type Envelope, type Message, type MessageOf, type MessageType, type ReplyTo } from './protocol';
 
 /** The parts of the browser's sender object that are used. */
 export interface Sender {
@@ -40,12 +40,11 @@ export function mayAsk(type: MessageType, sender: Sender, self: { id: string; ba
 export function listen(handlers: Handlers): () => void {
   const self = { id: browser.runtime.id, base: browser.runtime.getURL('/') };
   const listener = (raw: unknown, sender: Sender, answer: (reply: Envelope) => void): true | undefined => {
-    const parsed = Message.safeParse(raw);
-    if (!parsed.success) {
+    const message = readMessage(raw);
+    if (!message) {
       dropped.invalid++;
       return undefined;
     }
-    const message = parsed.data;
     const handler = handlers[message.type] as ((m: Message, s: Sender) => unknown) | undefined;
     // Meant for another part of the extension
     if (!handler) return undefined;

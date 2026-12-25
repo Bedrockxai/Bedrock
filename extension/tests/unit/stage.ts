@@ -99,6 +99,7 @@ export function stage(html: string, { width, height } = WIDE): void {
     return [rectOf(at instanceof Element ? at : (at.parentElement ?? document.body))] as unknown as DOMRectList;
   };
   document.elementsFromPoint = elementsFromPoint;
+  document.elementFromPoint = (x, y) => elementsFromPoint(x, y)[0] ?? null;
 }
 
 /** A recorded drawing, for example `bolt/wide`. `change` works on the page's code, for example to take names away. */

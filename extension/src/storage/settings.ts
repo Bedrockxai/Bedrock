@@ -1,7 +1,7 @@
 import * as z from 'zod/mini';
 import { browser } from 'wxt/browser';
 import { Mode } from '../api/schemas';
-import { SiteId } from '../messaging/protocol';
+import { SiteId, schema } from '../messaging/protocol';
 import { item } from './items';
 
 export const Background = z.enum(['black', 'slate', 'amber', 'emerald', 'violet']);
@@ -17,9 +17,9 @@ export const Settings = z.object({
   /** Off: ideas, answers and prompts are gone when the browser closes. */
   keepDrafts: z.catch(z.boolean(), true),
   /** Sites where our button stays away. */
-  hiddenSites: z.catch(z.array(SiteId), []),
+  hiddenSites: z.catch(z.array(schema(SiteId)), []),
   /** What was chosen last on each site. */
-  modes: z.catch(z.partialRecord(SiteId, Mode), {}),
+  modes: z.catch(z.partialRecord(schema(SiteId), Mode), {}),
 });
 export type Settings = z.infer<typeof Settings>;
 

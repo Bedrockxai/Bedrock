@@ -1,20 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { InsertResult, MAX_TEXT, Message, Replies } from '../../src/messaging/protocol';
+import { InsertResult, MAX_TEXT, readMessage, Replies, schema } from '../../src/messaging/protocol';
 import { captured, HASH, ID, messages } from './samples';
 
 describe('messages', () => {
   it.each(Object.entries(messages))('%s: a correct one is taken', (_, message) => {
-    expect(Message.safeParse(message).success).toBe(true);
+    expect(readMessage(message)).toEqual(message);
   });
 
   it.each(Object.entries(messages))('%s: refused without a request id', (_, message) => {
     const { requestId: _gone, ...rest } = message;
-    expect(Message.safeParse(rest).success).toBe(false);
+    expect(readMessage(rest)).toBeNull();
   });
 
   it.each([
     ['nothing', undefined],
     ['text', 'panel/insert'],
+    ['a name that every object has', { type: 'constructor', requestId: ID }],
     ['an unknown type', { type: 'panel/deleteAll', requestId: ID }],
     ['an insert without text', { ...messages['panel/insert'], text: '' }],
     ['an insert that is too long', { ...messages['panel/insert'], text: 'x'.repeat(MAX_TEXT + 1) }],
@@ -30,11 +31,11 @@ describe('messages', () => {
     ['an empty token', { ...messages['panel/getToken'], refused: '' }],
     ['a negative length', { ...messages['content/open'], captured: { ...captured, length: -1 } }],
   ])('refuses %s', (_, message) => {
-    expect(Message.safeParse(message).success).toBe(false);
+    expect(readMessage(message)).toBeNull();
   });
 
   it('drops fields nobody asked for', () => {
-    const parsed = Message.parse({ ...messages['panel/capture'], url: 'https://example.org/secret' });
+    const parsed = readMessage({ ...messages['panel/capture'], url: 'https://example.org/secret' });
     expect(parsed).toEqual(messages['panel/capture']);
   });
 });
@@ -45,10 +46,10 @@ describe('answers', () => {
   });
 
   it('knows four results of an insert', () => {
-    expect(InsertResult.safeParse({ status: 'inserted', method: 'native' }).success).toBe(true);
-    expect(InsertResult.safeParse({ status: 'inserted', method: 'magic' }).success).toBe(false);
-    expect(InsertResult.safeParse({ status: 'failed', reason: 'x'.repeat(201) }).success).toBe(false);
-    expect(InsertResult.safeParse({ status: 'changed' }).success).toBe(true);
+    expect(schema(InsertResult).safeParse({ status: 'inserted', method: 'native' }).success).toBe(true);
+    expect(schema(InsertResult).safeParse({ status: 'inserted', method: 'magic' }).success).toBe(false);
+    expect(schema(InsertResult).safeParse({ status: 'failed', reason: 'x'.repeat(201) }).success).toBe(false);
+    expect(schema(InsertResult).safeParse({ status: 'changed' }).success).toBe(true);
     expect(HASH).toHaveLength(64);
   });
 });

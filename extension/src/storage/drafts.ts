@@ -1,6 +1,6 @@
 import * as z from 'zod/mini';
 import { Flow } from '../app/state';
-import { SiteId } from '../messaging/protocol';
+import { SiteId, schema } from '../messaging/protocol';
 import { now } from '../lib/clock';
 import { item, type Area } from './items';
 import { withRoom } from './recent';
@@ -8,7 +8,7 @@ import { withRoom } from './recent';
 /** The text box that the finished prompt can go into. */
 export const Target = z.object({
   fieldId: z.string(),
-  site: SiteId,
+  site: schema(SiteId),
   siteName: z.string(),
   /** What the box held when it was read. */
   hash: z.string(),

@@ -92,7 +92,13 @@ function isLayer(element: Element, card: HTMLElement): boolean {
 const MEDIA = 'img, svg, video, canvas, iframe, object, embed';
 
 /** The elements of the page at this point, the topmost first. Our own button does not count. */
-const at = (x: number, y: number, own: Element): Element[] => document.elementsFromPoint(x, y).filter((e) => e !== own);
+const allAt = (x: number, y: number, own: Element): Element[] => document.elementsFromPoint(x, y).filter((e) => e !== own);
+
+/** Only the topmost one. The browser finds that much faster than all of them. */
+function topAt(x: number, y: number, own: Element): Element | undefined {
+  const hit = document.elementFromPoint(x, y);
+  return hit === own ? allAt(x, y, own)[0] : (hit ?? undefined);
+}
 
 /** Looks at the page itself, point by point: what a person would see at this place. */
 function look({ where, x, y }: Spot, card: HTMLElement, own: Element): Look {
@@ -103,11 +109,11 @@ function look({ where, x, y }: Spot, card: HTMLElement, own: Element): Look {
   if (area.left < 0 || area.top < 0 || area.right > clientWidth || area.bottom > clientHeight) return where === 'row' ? 'covered' : 'taken';
   const hits = new Set<Element>();
   for (let i = 0; i < 25; i++) {
-    const stack = at(area.left + ((i % 5) * area.width) / 4, area.top + (Math.floor(i / 5) * area.height) / 4, own);
-    const [hit] = stack;
+    const [px, py] = [area.left + ((i % 5) * area.width) / 4, area.top + (Math.floor(i / 5) * area.height) / 4];
+    const hit = topAt(px, py, own);
     if (!hit) return 'covered';
     // Outside of a round corner of the card
-    if (where === 'row' && !stack.some((e) => card.contains(e))) return 'taken';
+    if (where === 'row' && !card.contains(hit) && !allAt(px, py, own).some((e) => card.contains(e))) return 'taken';
     hits.add(hit);
   }
   for (const hit of hits) {
@@ -123,7 +129,7 @@ function isOpen(card: HTMLElement, field: HTMLElement, own: Element): boolean {
   const { left, right, top, bottom } = field.getBoundingClientRect();
   const [from, to] = [Math.max(top, 0), Math.min(bottom, document.documentElement.clientHeight)];
   if (to - from < 10) return false;
-  const [hit] = at((left + right) / 2, (from + to) / 2, own);
+  const hit = topAt((left + right) / 2, (from + to) / 2, own);
   return hit !== undefined && card.contains(hit);
 }
 
@@ -140,6 +146,12 @@ export function findSpot({ element: card, position, minWidth }: AnchorPlacement,
     if (seen === 'covered') return null;
   }
   return null;
+}
+
+/** What lies at three points of a place. As long as this is the same, and the box is open, the place is as free as it was. */
+export function underneath({ x, y }: Spot, card: HTMLElement, field: HTMLElement, own: Element): (Element | undefined)[] | null {
+  if (!isOpen(card, field, own)) return null;
+  return [2, SIZE / 2, SIZE - 2].map((d) => topAt(x + d, y + d, own));
 }
 
 /** The same place after the card has moved or grown. Cheap, so it can be done before the page is drawn again. */

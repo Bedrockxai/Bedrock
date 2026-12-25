@@ -26,7 +26,7 @@ export function Refused({ flow: { idea, mode, refusal } }: { flow: FlowOf<'refus
     >
       <div className="space-y-6 pb-3 pt-3">
         <Bubble text={idea} />
-        <div className="animate-rise space-y-2">
+        <div data-together className="animate-rise space-y-2">
           <Title className="text-question">{title}</Title>
           <p className="text-body text-sub">{body}</p>
         </div>

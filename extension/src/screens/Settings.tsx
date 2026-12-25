@@ -65,7 +65,7 @@ export default function Settings() {
   return (
     <SubPage title={words.title}>
       <Group title={words.appearance}>
-        <Row title={words.background} value={words.backgrounds[values.background]} leads="on" onClick={() => setPicks(true)} />
+        <Row title={words.background} value={words.backgrounds[values.background]} leads="choice" onClick={() => setPicks(true)} />
         <SegmentedControl title={words.textSize} value={values.textSize} options={TextSize.options.map((value) => ({ value, label: words.textSizes[value] }))} onChange={(textSize) => set({ textSize })} />
         <Toggle title={words.reduceMotion} detail={words.reduceMotionDetail} on={values.reduceMotion} onChange={(reduceMotion) => set({ reduceMotion })} />
       </Group>
@@ -76,7 +76,7 @@ export default function Settings() {
         ))}
       </Group>
 
-      <Group title={words.shortcut} note={words.shortcutNote}>
+      <Group title={words.shortcut} note={outside.inSidebar() ? `${words.shortcutNote} ${words.shortcutSidebar}` : words.shortcutNote}>
         <Row title={words.shortcutTitle} value={keys ?? words.shortcutNone} leads="out" onClick={() => void outside.changeShortcut()} />
       </Group>
 

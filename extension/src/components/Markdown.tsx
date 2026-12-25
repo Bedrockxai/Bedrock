@@ -71,7 +71,7 @@ function View({ block: b, onCopy, depth }: { block: Block; onCopy: Props['onCopy
       // The name of the page is the first heading, so these start one lower
       const Heading = `h${Math.min(6, b.level + 1)}` as 'h2';
       return (
-        <Heading dir="auto" className={`font-display font-medium text-ink first:pt-0 ${HEADING[b.level]}`}>
+        <Heading dir="auto" className={`font-display font-semibold tracking-[-0.0125em] text-ink first:pt-0 ${HEADING[b.level]}`}>
           <Inline text={b.text} />
         </Heading>
       );

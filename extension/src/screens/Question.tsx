@@ -127,7 +127,7 @@ export function Question({ flow: { idea, mode, questions, answers, index, return
       <div className="space-y-5 pb-3 pt-3">
         <Bubble text={idea} lines="line-clamp-3" />
         <ProgressBar at={index + 1} of={questions.length} />
-        <div className="animate-rise">
+        <div data-together className="animate-rise">
           <div onKeyDown={(e) => move(e, -1)}>
             <Title className="text-question">
               <span className="sr-only">{en.question.count(index + 1, questions.length)}. </span>

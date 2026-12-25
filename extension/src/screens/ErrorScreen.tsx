@@ -47,7 +47,7 @@ export function ErrorScreen({ flow: { from, error } }: { flow: FlowOf<'error'> }
       <div className="space-y-6 pb-3 pt-3">
         <Bubble text={from.idea} />
         {/* The heading gets the focus, which reads it out once. As an alert it would be read again every second */}
-        <div className="animate-rise space-y-2">
+        <div data-together className="animate-rise space-y-2">
           <Title className="text-question">{explain(error, time)}</Title>
           {saved && <p className="text-body text-sub">{answered ? en.error.saved : en.error.savedIdea}</p>}
         </div>

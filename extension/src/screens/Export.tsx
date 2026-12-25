@@ -46,8 +46,8 @@ function Exporter({ prompt, idea }: { prompt: string; idea: string }) {
       }
     >
       <Group title={en.exports.formatTitle} {...(models.length ? { note: en.exports.modelNote } : {})}>
-        <Row title={en.exports.format} value={format.name} leads="on" onClick={() => setOpen('format')} />
-        {models.length > 0 && <Row title={en.exports.model} value={named?.name ?? en.exports.modelDefault} leads="on" onClick={() => setOpen('model')} />}
+        <Row title={en.exports.format} value={format.name} leads="choice" onClick={() => setOpen('format')} />
+        {models.length > 0 && <Row title={en.exports.model} value={named?.name ?? en.exports.modelDefault} leads="choice" onClick={() => setOpen('model')} />}
       </Group>
       {missing.length > 0 && (
         <div className="pb-4">

@@ -34,8 +34,8 @@ export default {
       mono: ['"Fira Code Variable"', 'ui-monospace', 'monospace'],
     },
     fontSize: {
-      title: ['1.5rem', '1.875rem'],
-      question: ['1.25rem', '1.625rem'],
+      title: ['1.5rem', { lineHeight: '1.875rem', letterSpacing: '-0.0225em' }],
+      question: ['1.25rem', { lineHeight: '1.625rem', letterSpacing: '-0.0125em' }],
       action: ['0.9375rem', '1.25rem'],
       body: ['0.9375rem', '1.4375rem'],
       muted: ['0.875rem', '1.25rem'],
@@ -47,6 +47,7 @@ export default {
         slide: 'slide 220ms cubic-bezier(0.2, 0.8, 0.2, 1)',
         fade: 'fade 120ms',
         turn: 'turn 800ms linear infinite',
+        hop: 'hop 960ms ease-in-out infinite',
       },
       transitionTimingFunction: { out: 'cubic-bezier(0.2, 0.8, 0.2, 1)' },
       transitionDuration: { fast: '120ms', normal: '220ms' },

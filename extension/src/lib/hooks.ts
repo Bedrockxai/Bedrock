@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type RefObject } from 'react';
 import { now } from './clock';
 
 /** True after this time on the screen. */
@@ -31,6 +31,22 @@ export function useClock(until: number | undefined): number {
     return () => clearTimeout(timer);
   }, [time, until]);
   return time;
+}
+
+/**
+ * True when a part scrolls and nothing in it takes the focus. Then the part itself has to, or nobody could move it with
+ * the keyboard. Chrome and Firefox do this themselves, Safari does not.
+ */
+export function useOnlyScrolls(box: RefObject<HTMLElement | null>): boolean {
+  const [only, setOnly] = useState(false);
+  useEffect(() => {
+    const element = box.current;
+    if (!element) return;
+    const watch = new ResizeObserver(() => setOnly(element.scrollHeight > element.clientHeight && !element.querySelector('button, a, textarea, input, [tabindex="0"]')));
+    for (const part of [element, ...element.children]) watch.observe(part);
+    return () => watch.disconnect();
+  }, [box]);
+  return only;
 }
 
 /** True for a moment after `start`. */

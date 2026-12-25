@@ -6,7 +6,7 @@ import { Button } from './Button';
 export function Crashed() {
   return (
     <main className="grid h-full place-content-center gap-5 px-6 text-center">
-      <h1 className="font-display text-title font-medium">{en.error.crashed}</h1>
+      <h1 className="font-display text-title font-semibold">{en.error.crashed}</h1>
       <Button kind="main" onClick={() => location.reload()}>
         {en.error.reload}
       </Button>

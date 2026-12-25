@@ -23,12 +23,12 @@ export function FlowBar({ mode }: { mode: Mode }) {
         left={<IconButton label={en.menu.open} icon={<MenuIcon size={21} />} onClick={() => setOpen('menu')} />}
         title={
           flow.screen === 'home' ? (
-            <button type="button" aria-label={en.modes.change(name)} onClick={() => setOpen('modes')} className="flex min-h-11 min-w-0 items-center gap-1.5 rounded-full px-4 transition-colors duration-fast hover:bg-raised">
-              <span className="truncate">{name}</span>
-              <ChevronDown size={17} aria-hidden="true" className="shrink-0 text-sub" />
+            <button type="button" aria-label={en.modes.change(name)} onClick={() => setOpen('modes')} className="flex min-h-11 min-w-0 items-center gap-1.5 rounded-full px-1 transition-colors duration-fast hover:bg-raised min-[280px]:px-4">
+              {name}
+              <ChevronDown size={17} aria-hidden="true" className="shrink-0 text-sub max-[279px]:hidden" />
             </button>
           ) : (
-            <span className="truncate text-sub">{name}</span>
+            name
           )
         }
         right={!blank && <IconButton label={en.menu.newPrompt} icon={<SquarePen size={19} />} onClick={() => leave(() => panel.send({ type: 'new' }))} />}

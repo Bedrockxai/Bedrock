@@ -35,8 +35,11 @@ function run([name, kind]) {
   return new Promise((done) => {
     child.on('exit', (code) => {
       const title = `${name}${kind ? ` (${kind})` : ''}`;
-      console.log(code === 0 ? `${title}: ${((Date.now() - started) / 1000).toFixed(1)} s` : `${title} FAILED\n${said}`);
-      if (code !== 0) process.exitCode = 1;
+      // A warning usually means that something was left out of the build, so it does not pass
+      const warnings = said.split('\n').filter((line) => /\bwarn/i.test(line));
+      const good = code === 0 && !warnings.length;
+      console.log(good ? `${title}: ${((Date.now() - started) / 1000).toFixed(1)} s` : `${title} FAILED\n${code === 0 ? warnings.join('\n') : said}`);
+      if (!good) process.exitCode = 1;
       done();
     });
   });

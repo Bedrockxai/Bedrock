@@ -25,7 +25,7 @@ export function Button({ kind = 'second', icon, busy = false, children, classNam
       onClick={busy ? undefined : onClick}
       className={`relative inline-flex select-none items-center justify-center rounded-full text-action font-semibold transition duration-fast ease-out active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40 ${LOOK[kind]} ${className}`}
     >
-      <span className={`inline-flex min-w-0 items-center gap-2 ${busy ? 'opacity-0' : ''}`}>
+      <span className={`inline-flex min-w-0 items-center gap-2 [&>svg]:shrink-0 ${busy ? 'opacity-0' : ''}`}>
         {icon}
         <span className="min-w-0 break-words">{children}</span>
       </span>

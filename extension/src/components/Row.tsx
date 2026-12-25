@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Check, ChevronRight, ExternalLink } from 'lucide-react';
+import { Check, ChevronsUpDown, ExternalLink } from 'lucide-react';
 
 interface Props {
   title: string;
@@ -9,8 +9,8 @@ interface Props {
   /** Marked with a check, in a list where one is chosen. */
   chosen?: boolean;
   danger?: boolean;
-  /** Says where a tap leads: further in, or out to the website. */
-  leads?: 'on' | 'out';
+  /** Says where a tap leads: to a list to choose from, or out of the extension. */
+  leads?: 'choice' | 'out';
   onClick(): void;
 }
 
@@ -24,13 +24,16 @@ export function Row({ title, detail, icon, value, chosen, danger = false, leads,
       className={`flex min-h-[3.25rem] w-full items-center gap-3.5 rounded-2xl px-3 py-2.5 text-start transition-colors duration-fast hover:bg-raised ${danger ? 'text-bad' : 'text-ink'}`}
     >
       {icon && <span className={`shrink-0 ${danger ? '' : 'text-sub'}`}>{icon}</span>}
-      <span className="min-w-0 flex-1">
-        <span className="block break-words text-action font-medium">{title}</span>
-        {detail && <span className="block text-small text-sub">{detail}</span>}
+      {/* The value goes below the title where both do not fit next to each other */}
+      <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3.5">
+        <span className="min-w-0 max-w-full">
+          <span className="block break-words text-action font-medium">{title}</span>
+          {detail && <span className="block text-small text-sub">{detail}</span>}
+        </span>
+        {value && <span className="min-w-0 max-w-full break-words text-muted text-sub">{value}</span>}
       </span>
-      {value && <span className="max-w-[55%] shrink-0 break-words text-end text-muted text-sub">{value}</span>}
       {chosen && <Check size={20} aria-hidden="true" className="shrink-0 text-accent" />}
-      {leads === 'on' && <ChevronRight size={18} aria-hidden="true" className="shrink-0 text-faint rtl:-scale-x-100" />}
+      {leads === 'choice' && <ChevronsUpDown size={16} aria-hidden="true" className="shrink-0 text-faint" />}
       {leads === 'out' && <ExternalLink size={16} aria-hidden="true" className="shrink-0 text-faint" />}
     </button>
   );

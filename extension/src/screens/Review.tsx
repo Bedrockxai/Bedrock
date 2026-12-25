@@ -26,7 +26,7 @@ export function Review({ flow: { idea, mode, questions, answers } }: { flow: Flo
             {en.review.edit}
           </Button>
         </div>
-        <div className="animate-rise pt-2">
+        <div data-together className="animate-rise pt-2">
           <Title>{en.review.title}</Title>
           <p className="pt-1 text-muted text-sub">{en.review.hint}</p>
           <ul className="-mx-3 divide-y divide-line pt-3">

@@ -1,5 +1,6 @@
 import { browser } from 'wxt/browser';
 import { SUPPORT_MAIL, WEB_ORIGIN } from '../config';
+import { detectCapabilities } from '../hosts/capabilities';
 import { clearLocal, forgetPrompts } from '../storage/clear';
 import { recentPrompts, removeRecent } from '../storage/recent';
 
@@ -50,6 +51,12 @@ export const outside = {
     const open: unknown = Reflect.get(browser.commands ?? {}, 'openShortcutSettings');
     if (typeof open === 'function') await (open as () => Promise<void>)();
     else await browser.tabs.create({ url: 'chrome://extensions/shortcuts' });
+  },
+
+  /** The panel is the browser's sidebar. Firefox leaves the keyboard in the page when it opens one. */
+  inSidebar(): boolean {
+    const can = detectCapabilities();
+    return can.sidebarAction && !can.sidePanel;
   },
 
   recents: recentPrompts,

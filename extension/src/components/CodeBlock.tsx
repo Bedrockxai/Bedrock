@@ -15,7 +15,7 @@ export function CodeBlock({ name, text, wrap = false, copyLabel, copiedLabel, on
   return (
     <figure className="overflow-hidden rounded-2xl bg-card">
       <figcaption className="flex items-center justify-between gap-2 bg-raised ps-3.5">
-        <span className="min-w-0 truncate font-mono text-small text-sub">{name}</span>
+        <span className="min-w-0 py-1 font-mono text-small text-sub [overflow-wrap:anywhere]">{name}</span>
         <CopyButton label={copyLabel} done={copiedLabel} onCopy={() => onCopy(text)} size={16} />
       </figcaption>
       {/* It can be reached with the keyboard, so that the arrow keys can move it */}

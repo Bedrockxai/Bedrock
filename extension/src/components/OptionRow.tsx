@@ -23,7 +23,7 @@ export function OptionRow({ text, checked, many, reachable, onChoose, onKeyDown,
       tabIndex={reachable ? 0 : -1}
       onClick={onChoose}
       onKeyDown={onKeyDown}
-      className={`flex min-h-[3.25rem] w-full items-center gap-3 rounded-2xl border px-4 py-3.5 text-start text-action font-medium transition duration-fast ease-out active:scale-[0.99] ${checked ? 'border-accent bg-tint' : 'border-transparent bg-card hover:bg-raised'}`}
+      className={`flex min-h-[3.25rem] w-full items-center gap-3 rounded-2xl border px-4 py-3.5 text-start text-action font-medium transition duration-fast ease-out active:scale-[0.99] ${checked ? 'border-mid bg-tint' : 'border-transparent bg-card hover:bg-raised'}`}
     >
       <span dir="auto" className="min-w-0 flex-1 [overflow-wrap:anywhere]">
         {text}

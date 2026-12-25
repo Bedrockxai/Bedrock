@@ -67,7 +67,7 @@ export function ResultDock({ flow, deliver }: { flow: Flow; deliver: Deliver }) 
             <Button kind="main" className="flex-1" disabled={changing} onClick={() => void deliver.insert()}>
               {en.result.insert(target.siteName)}
             </Button>
-            <Button className="grow-0 max-[16rem]:grow !px-5" icon={copyIcon} onClick={copy}>
+            <Button className="grow-0 max-[256px]:grow !px-5" icon={copyIcon} onClick={copy}>
               {copied ? en.result.copied : en.result.copy}
             </Button>
           </>

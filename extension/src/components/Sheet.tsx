@@ -65,7 +65,7 @@ export function Sheet({ title, icon, body, onClose, children }: Props) {
             else move(0);
           }}
         >
-          <h2 id={`${id}t`} className="flex items-center gap-2.5 font-display text-question font-medium">
+          <h2 id={`${id}t`} className="flex items-center gap-2.5 font-display text-question font-semibold">
             {icon}
             {title}
           </h2>

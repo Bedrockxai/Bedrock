@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { byDay, when } from '../../src/lib/days';
+import { startersFor } from '../../src/lib/starters';
+import { en } from '../../src/strings/en';
 
 const zone = process.env.TZ;
 beforeAll(() => {
@@ -35,4 +37,18 @@ it('shows the time for the last two days and then the date', () => {
   expect(when(at('2026-12-24T07:05'), now)).toMatch(/7:05/);
   expect(when(at('2026-12-23T07:05'), now)).toMatch(/23/);
   expect(when(at('2026-12-23T07:05'), now)).not.toMatch(/:/);
+});
+
+it('shows three ideas that stay the same all day and are different tomorrow', () => {
+  const ideas = en.home.ideas.coding_agent;
+  const on = (day: string) => startersFor(ideas, new Date(day));
+  expect(on('2026-12-25T00:00')).toHaveLength(3);
+  expect(on('2026-12-25T23:59')).toEqual(on('2026-12-25T00:00'));
+  // What the app shows on this day
+  expect(on('2026-12-25T15:00')[0]).toBe('A booking page for a photography studio');
+  const week = ['25', '26', '27', '28'].flatMap((day) => on(`2026-12-${day}T12:00`));
+  expect(new Set(week)).toEqual(new Set(ideas));
+});
+it.each(Object.entries(en.home.ideas))('has twelve different ideas for %s', (_, ideas) => {
+  expect(new Set(ideas).size).toBe(12);
 });

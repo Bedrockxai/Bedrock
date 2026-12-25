@@ -1,4 +1,4 @@
-import type { ReactNode, Ref } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { useShared, useStore } from '../app/useApp';
 import { IconButton } from '../components/IconButton';
@@ -14,7 +14,7 @@ interface Props {
   /** Something else that floats above the dock. */
   above?: ReactNode;
   children: ReactNode;
-  scroll?: Ref<HTMLElement>;
+  scroll?: RefObject<HTMLElement | null>;
 }
 
 /** A page with the messages of the app on it. */

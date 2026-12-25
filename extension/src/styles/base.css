@@ -88,6 +88,17 @@
     transform: rotate(1turn);
   }
 }
+@keyframes hop {
+  0%,
+  62%,
+  100% {
+    opacity: 0.35;
+  }
+  31% {
+    opacity: 1;
+    transform: translateY(var(--hop, -80%));
+  }
+}
 @keyframes breathe {
   50% {
     opacity: 0.35;
@@ -104,8 +115,16 @@
 [data-motion='less'] :is(.animate-rise, .animate-slide, .animate-fade, dialog::backdrop) {
   animation: fade 100ms !important;
 }
+[data-motion='less'] {
+  --hop: 0;
+}
 [data-motion='less'] .animate-turn {
   animation: breathe 1.6s ease-in-out infinite !important;
+}
+
+/* A title and what belongs to it. When it scrolls into sight, the edges of the panel do not touch it. */
+[data-together] {
+  scroll-margin-block: 1.25rem;
 }
 
 /* A sheet is a real dialog: the browser keeps the focus in it, closes it with Escape and gives the focus back. */
@@ -117,6 +136,19 @@ dialog.sheet {
 dialog.sheet::backdrop {
   background: var(--scrim);
   animation: fade 220ms;
+}
+
+/* A thin line between the rows of a group. It leaves the start free, so the names of the rows stand out. */
+.rows > * + * {
+  position: relative;
+}
+.rows > * + *::before {
+  content: '';
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0.75rem 0;
+  border-block-start: 1px solid var(--line);
+  pointer-events: none;
 }
 
 /* A wide table does not fit into a panel. There every row becomes a small card. */

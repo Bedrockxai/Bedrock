@@ -44,7 +44,8 @@ export default defineConfig({
       action: { default_title: 'Open Bedrock' },
       commands: {
         'open-bedrock': {
-          suggested_key: { default: 'Alt+B' },
+          // In Firefox on Windows and Linux Alt+B opens the Bookmarks menu, also with Shift, and never gets here
+          suggested_key: { default: browser === 'firefox' ? 'Alt+W' : 'Alt+B' },
           description: 'Open Bedrock with the text in the current box',
         },
       },

@@ -29,12 +29,13 @@ const steps = [
     ['lint', bin('oxlint/bin/oxlint'), ['.']],
     ['types', bin('typescript/bin/tsc'), ['--noEmit']],
     ['build', 'scripts/build-all.mjs', ['--test']],
+    ['test pages', 'scripts/build-pages.mjs', []],
   ],
   [
-    ['unit tests', bin('vitest/vitest.mjs'), ['run', '--maxWorkers=2']],
+    ['unit tests and coverage', bin('vitest/vitest.mjs'), ['run', '--maxWorkers=2', '--coverage']],
     ['size', 'scripts/check-size.mjs', []],
     ['bundle', 'scripts/check-bundle.mjs', []],
-    ...(quick ? [] : [['browser tests', bin('@playwright/test/cli.js'), ['test', '--workers=1']]]),
+    ...(quick ? [] : [['browser tests', bin('@playwright/test/cli.js'), ['test']]]),
   ],
 ];
 

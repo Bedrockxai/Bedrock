@@ -21,7 +21,8 @@ To load a finished build: `npm run build`, then open `chrome://extensions`, swit
 ```
 npm run check          # everything: lint, types, builds, unit tests, sizes, browser tests
 npm test               # only the unit tests
-npm run test:e2e       # only the browser tests, after: node scripts/build-all.mjs --only-test
+npm run test:e2e       # only the browser tests. Build first: node scripts/build-all.mjs --only-test
+                       #                                and: node scripts/build-pages.mjs
 ```
 
 The browser tests start Chromium and a real Firefox. Playwright brings Chromium (`npx playwright install chromium`). For Firefox: `npx @puppeteer/browsers install firefox@stable --path .browsers`, or set `FIREFOX_PATH`.
@@ -49,3 +50,4 @@ The browser tests start Chromium and a real Firefox. Playwright brings Chromium 
 | `typescript`, `oxlint` | Types and lint |
 | `vitest`, `@vitest/coverage-v8`, `happy-dom` | Unit tests |
 | `@playwright/test`, `@axe-core/playwright` | Browser and accessibility tests |
+| `lexical`, `@lexical/*`, `prosemirror-*` | Only for tests: real editors of the kind chat sites use (`tests/pages`) |

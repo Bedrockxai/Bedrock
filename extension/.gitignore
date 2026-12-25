@@ -6,4 +6,5 @@ test-results
 playwright-report
 web-ext-artifacts
 tests/pages/dist
+.browsers
 *.log

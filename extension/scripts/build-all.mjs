@@ -1,9 +1,20 @@
-// Builds every version in one go. --test also builds the versions that the browser tests load.
+// Builds every version in one go.
+//   (nothing)     the four versions for the stores
+//   --test        those and the versions that the browser tests load
+//   --only-test   only the versions that the browser tests load
 import { build } from 'wxt';
 
-const jobs = ['chrome', 'edge', 'firefox', 'safari'].map((browser) => ({ browser }));
-if (process.argv.includes('--test')) jobs.push({ browser: 'chrome', mode: 'test' }, { browser: 'firefox', mode: 'test' });
-if (process.argv.includes('--only-test')) jobs.splice(0, 4);
+const STORE = ['chrome', 'edge', 'firefox', 'safari'].map((browser) => ({ browser }));
+const TEST = ['chrome', 'firefox'].map((browser) => ({ browser, mode: 'test' }));
+
+const known = new Set(['--test', '--only-test']);
+const args = process.argv.slice(2);
+const wrong = args.filter((a) => !known.has(a));
+if (wrong.length) {
+  console.error(`Unknown option: ${wrong.join(' ')}`);
+  process.exit(1);
+}
+const jobs = args.includes('--only-test') ? TEST : args.includes('--test') ? [...STORE, ...TEST] : STORE;
 
 for (const job of jobs) {
   const started = Date.now();

@@ -21,6 +21,7 @@ for (const browser of ['chrome', 'edge', 'firefox', 'safari']) {
     console.error(`Build first: ${dir} is missing`);
     process.exit(1);
   }
+  const before = bad;
   const files = readdirSync(dir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => join(f.parentPath, f.name));
   for (const file of files) {
     if (file.endsWith('.map')) {
@@ -36,6 +37,6 @@ for (const browser of ['chrome', 'edge', 'firefox', 'safari']) {
       bad++;
     }
   }
-  console.log(`ok   ${browser}: ${files.length} files`);
+  console.log(`${bad === before ? 'ok  ' : 'BAD '} ${browser}: ${files.length} files`);
 }
 process.exit(bad ? 1 : 0);

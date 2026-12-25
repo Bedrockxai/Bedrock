@@ -1,4 +1,5 @@
 import { browser } from 'wxt/browser';
+import { isConnectPage } from '../config';
 import { siteOf } from '../sites/hosts';
 import { Message, type Envelope, type MessageOf, type MessageType, type ReplyTo } from './protocol';
 
@@ -24,6 +25,7 @@ export function mayAsk(type: MessageType, sender: Sender, self: { id: string; ba
   if (type.startsWith('panel/')) return own;
   if (type.startsWith('content/')) {
     if (own || sender.tab?.id === undefined || !sender.url) return false;
+    if (type === 'content/connect' || type === 'content/cancelled') return isConnectPage(sender.url) && sender.frameId === 0;
     // Only the five sites have a button. Any page with our script may say that its box is gone.
     return type === 'content/open' ? siteOf(sender.url) !== null && sender.frameId === 0 : true;
   }

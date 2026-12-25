@@ -5,8 +5,8 @@ export interface ClientOptions {
   /** From the build, never from a page or a message. */
   origin: string;
   version: string;
-  /** Null when nobody is signed in. `fresh`: the last one was refused. */
-  token(fresh: boolean): Promise<string | null>;
+  /** Null when nobody is signed in. `refused`: the server did not take this one, so another one is needed. */
+  token(refused?: string): Promise<string | null>;
   fetch?: typeof fetch;
   online?: () => boolean;
 }
@@ -47,11 +47,8 @@ export function createClient(options: ClientOptions): Client {
     };
     if (!online()) throw new ApiError('OFFLINE');
 
-    let signedIn = false;
-    const send = async (fresh: boolean) => {
-      const token = await options.token(fresh);
-      signedIn = token !== null;
-      return load(options.origin + path, {
+    const send = (token: string | null) =>
+      load(options.origin + path, {
         method,
         headers: {
           Accept: accept,
@@ -66,10 +63,15 @@ export function createClient(options: ClientOptions): Client {
         referrerPolicy: 'no-referrer',
         cache: 'no-store',
       });
-    };
     try {
-      let response = await send(false);
-      if (response.status === 401 && signedIn && call.repeat) response = await send(true);
+      const token = await options.token();
+      let response = await send(token);
+      if (response.status === 401 && token !== null) {
+        // A new token in any case, so that the next try works
+        const next = await options.token(token);
+        if (next !== null && !call.repeat) throw new ApiError('UNKNOWN');
+        if (next !== null) response = await send(next);
+      }
       if (response.ok) return { response, signal, explain };
       const text = await response.text();
       throw errorFrom(response.status, readJson(text), (name) => response.headers.get(name));

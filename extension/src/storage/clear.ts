@@ -16,6 +16,12 @@ export async function forgetPrompts(): Promise<void> {
   await Promise.all([clearDrafts(), clearRecent()]);
 }
 
+/** The same, and a prompt that is open somewhere goes as well. */
+export async function deletePrompts(): Promise<void> {
+  await forgetPrompts();
+  tell();
+}
+
 /** Everything the extension has stored about the person, except the sign-in. */
 export async function clearLocal(): Promise<void> {
   await Promise.all([forgetPrompts(), settings.remove()]);

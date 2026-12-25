@@ -14,7 +14,7 @@ export default defineConfig({
     restoreMocks: true,
     coverage: {
       provider: 'v8',
-      include: ['src/app/flow.ts', 'src/messaging/**', 'src/sites/**', 'src/api/**', 'src/storage/**'],
+      include: ['src/app/flow.ts', 'src/messaging/**', 'src/sites/**', 'src/api/**', 'src/auth/**', 'src/storage/**'],
       thresholds: { statements: 85, branches: 85, functions: 85, lines: 85 },
       reporter: ['text'],
     },

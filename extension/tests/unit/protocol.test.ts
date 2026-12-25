@@ -23,6 +23,10 @@ describe('messages', () => {
     ['a box id that is no id', { ...messages['panel/undo'], fieldId: '../7' }],
     ['a site that is not known', { ...messages['content/open'], captured: { ...captured, site: 'evil' } }],
     ['a site name that is too long', { ...messages['content/open'], captured: { ...captured, siteName: 'x'.repeat(61) } }],
+    ['a code with characters that do not belong there', { ...messages['content/connect'], code: 'one time code <b>' }],
+    ['a code that is too short to be one', { ...messages['content/connect'], code: 'abc' }],
+    ['a state of another length', { ...messages['content/connect'], state: 's'.repeat(42) }],
+    ['an empty token', { ...messages['panel/getToken'], refused: '' }],
     ['a negative length', { ...messages['content/open'], captured: { ...captured, length: -1 } }],
   ])('refuses %s', (_, message) => {
     expect(Message.safeParse(message).success).toBe(false);

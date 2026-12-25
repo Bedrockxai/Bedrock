@@ -34,6 +34,13 @@ describe('a stored value', () => {
     expect(await settings.get()).toEqual({ size: 21 });
   });
 
+  it('is handed over only once, and only when it is the wanted one', async () => {
+    await settings.set({ size: 3 });
+    expect(await settings.take((s) => s.size === 4)).toBeNull();
+    expect(await Promise.all([settings.take((s) => s.size === 3), settings.take((s) => s.size === 3)])).toEqual([{ size: 3 }, null]);
+    expect(await fakeBrowser.storage.local.get('local.test')).toEqual({});
+  });
+
   it('goes on after a change that failed', async () => {
     await expect(settings.update(() => { throw new Error('no'); })).rejects.toThrow('no');
     expect(await settings.update(() => ({ size: 5 }))).toEqual({ size: 5 });

@@ -10,6 +10,7 @@ const panelInTab: Sender = { ...panel, url: 'chrome-extension://us/window.html',
 const background: Sender = { id: 'us' };
 const firefoxBackground: Sender = { id: 'us', url: 'chrome-extension://us/_generated_background_page.html' };
 const onChatgpt: Sender = { id: 'us', url: 'https://chatgpt.com/c/1', frameId: 0, tab: { id: 4 } };
+const onConnect: Sender = { ...onChatgpt, url: 'https://bedrockxai.com/extension/connect?state=x&challenge=y' };
 
 describe('who may send what', () => {
   const cases: [string, Sender, MessageType, boolean][] = [
@@ -25,6 +26,19 @@ describe('who may send what', () => {
     ['the panel may not act as a page', panelInTab, 'content/open', false],
     ['a page without a tab may not', { ...onChatgpt, tab: undefined }, 'content/open', false],
     ['any page with our script may say that its box is gone', { ...onChatgpt, url: 'https://example.org/' }, 'content/fieldLost', true],
+    ['a script in a page never gets a token', onChatgpt, 'panel/getToken', false],
+    ['not even the script on the page for connecting', onConnect, 'panel/getToken', false],
+    ['a script in a page cannot start a sign-in', onConnect, 'panel/signIn', false],
+    ['the panel may ask for a token', panel, 'panel/getToken', true],
+    ['another extension never gets a token', { ...panel, id: 'them' }, 'panel/getToken', false],
+    ['the page for connecting may hand over a code', onConnect, 'content/connect', true],
+    ['and may say that the person did not want to', onConnect, 'content/cancelled', true],
+    ['a frame in it may not', { ...onConnect, frameId: 2 }, 'content/connect', false],
+    ['another page of the website may not', { ...onConnect, url: 'https://bedrockxai.com/extension/connect/x' }, 'content/connect', false],
+    ['a look-alike website may not', { ...onConnect, url: 'https://bedrockxai.com.example.org/extension/connect' }, 'content/connect', false],
+    ['the website without HTTPS may not', { ...onConnect, url: 'http://bedrockxai.com/extension/connect' }, 'content/connect', false],
+    ['one of the five sites may not', onChatgpt, 'content/connect', false],
+    ['the panel may not hand over a code', panelInTab, 'content/connect', false],
     ['the background may ask a page', background, 'bg/insert', true],
     ['the background may ask a page in Firefox', firefoxBackground, 'bg/insert', true],
     ['a page may not act as the background', onChatgpt, 'bg/insert', false],

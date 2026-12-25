@@ -13,7 +13,8 @@ export async function askQuestions(client: Client, input: { idea: string; mode: 
     // Version 2 is the one that may ask fewer questions, or none when the idea says everything
     { ideaText: idea, targetType: input.mode, responseVersion: 2, force: input.force },
     QuestionsReply,
-    { signal, timeoutMs: 30_000, repeat: true },
+    // The server goes to another AI provider when one is silent for 20 seconds, and gives up by itself after 50
+    { signal, timeoutMs: 60_000, repeat: true },
   );
   if (reply.status === 'needs_detail') throw new RefusedError({ reason: reply.reason, examples: reply.examples.slice(0, 3), canOverride: reply.canOverride });
   const seen = new Set<string>();

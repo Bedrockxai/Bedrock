@@ -17,6 +17,11 @@ export const MAX_TEXT = 200_000;
 const id = z.uuid();
 const hash = z.string().check(z.length(64), z.regex(/^[0-9a-f]+$/));
 const envelope = { requestId: id };
+/** 32 random bytes, in letters that can stand in an address. */
+const state = z.string().check(z.regex(/^[\w-]{43}$/));
+/** What the website hands over when the person has said yes. Good for one try. */
+const code = z.string().check(z.regex(/^[\w.~-]{16,512}$/));
+const token = z.string().check(z.minLength(1), z.maxLength(8192));
 
 /** The text of the one box the person chose. */
 export const CapturedText = z.object({
@@ -55,11 +60,18 @@ const undo = { fieldId: id, force: z.boolean() };
 export const Message = z.discriminatedUnion('type', [
   z.object({ type: z.literal('content/open'), ...envelope, captured: CapturedText }),
   z.object({ type: z.literal('content/fieldLost'), ...envelope, fieldId: id }),
+  // Only from the website's connect page
+  z.object({ type: z.literal('content/connect'), ...envelope, code, state }),
+  z.object({ type: z.literal('content/cancelled'), ...envelope, state }),
 
   z.object({ type: z.literal('panel/ready'), ...envelope, windowId: z.optional(z.int()), tabId: z.optional(z.int()) }),
   z.object({ type: z.literal('panel/capture'), ...envelope, windowId: z.optional(z.int()) }),
   z.object({ type: z.literal('panel/insert'), ...envelope, ...insert }),
   z.object({ type: z.literal('panel/undo'), ...envelope, ...undo }),
+  /** `refused`: the server did not take this one any more, so a new one is needed. */
+  z.object({ type: z.literal('panel/getToken'), ...envelope, refused: z.optional(token) }),
+  z.object({ type: z.literal('panel/signIn'), ...envelope }),
+  z.object({ type: z.literal('panel/signOut'), ...envelope }),
 
   z.object({ type: z.literal('bg/capture'), ...envelope }),
   z.object({ type: z.literal('bg/insert'), ...envelope, ...insert }),
@@ -87,10 +99,18 @@ const nothing = z.object({});
 export const Replies = {
   'content/open': z.object({ opened: z.enum(['panel', 'window']) }),
   'content/fieldLost': nothing,
+  'content/connect': z.object({ ok: z.boolean() }),
+  'content/cancelled': nothing,
   'panel/ready': z.object({ capture: z.nullable(Capture) }),
   'panel/capture': z.object({ capture: z.nullable(Capture) }),
   'panel/insert': InsertResult,
   'panel/undo': InsertResult,
+  /** No token: nobody is signed in. `problem`: somebody is, but a new one could not be had (an ErrorCode). */
+  'panel/getToken': z.object({ token: z.nullable(token), problem: z.optional(z.string().check(z.maxLength(40))) }),
+  /** The page to open. */
+  'panel/signIn': z.object({ url: z.url() }),
+  /** False: this device has forgotten the account, but the server could not be told. */
+  'panel/signOut': z.object({ told: z.boolean() }),
   'bg/capture': z.object({ captured: z.nullable(CapturedText) }),
   'bg/insert': InsertResult,
   'bg/undo': InsertResult,

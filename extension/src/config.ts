@@ -11,5 +11,13 @@ export const SIGN_IN: boolean = __SIGN_IN__;
 export const TEST_BUILD: boolean = __TEST_BUILD__;
 
 export const WEB_ORIGIN = 'https://bedrockxai.com';
+/** The page of the website where the person connects the extension to their account (docs/ADR-001-sign-in.md). */
+export const CONNECT_PAGE = `${API_ORIGIN}/extension/connect`;
+/** The whole address has to fit. Other pages of the website, and other websites, have no say in signing in. */
+export function isConnectPage(address: string): boolean {
+  if (!URL.canParse(address)) return false;
+  const { origin, pathname } = new URL(address);
+  return origin + pathname === CONNECT_PAGE;
+}
 export const SUPPORT_MAIL = 'bedrockofficialpage@gmail.com';
 export const SOURCE_URL = 'https://github.com/Bedrockxai/Bedrock';

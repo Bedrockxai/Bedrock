@@ -1,5 +1,8 @@
 import { browser } from 'wxt/browser';
 import { defineBackground } from 'wxt/utils/define-background';
+import { ApiError } from '../src/api/errors';
+import { accessToken, signOut } from '../src/auth/session';
+import { cancelSignIn, finishSignIn, startSignIn } from '../src/auth/signIn';
 import { captureFrom, remember } from '../src/background/capture';
 import { start, whatFor } from '../src/background/start';
 import { isOurWindow } from '../src/hosts/window';
@@ -25,6 +28,11 @@ const quiet = (error: unknown) => {
   if (!(error instanceof MessageError && error.code === 'NOBODY')) throw error;
 };
 const report = (error: unknown) => console.error('Bedrock could not start', error);
+/** Why there is no token, for the panel to explain. */
+const problem = (error: unknown) => {
+  if (error instanceof ApiError) return { token: null, problem: error.code };
+  throw error;
+};
 
 // Every listener is added right away, in the same moment the background starts. A browser that wakes it up for a click
 // only delivers the click to listeners that are already there.
@@ -102,6 +110,14 @@ export default defineBackground(() => {
       const link = await linkOf(fieldId);
       if (!link) return { status: 'missing' };
       return sendToTab(link.tabId, link.frameId, { type: 'bg/undo', fieldId, force }).catch(missing);
+    },
+    'panel/getToken': ({ refused }) => accessToken(refused).then((token) => ({ token }), problem),
+    'panel/signIn': async () => ({ url: await startSignIn() }),
+    'panel/signOut': async () => ({ told: await signOut() }),
+    'content/connect': async ({ code, state }) => ({ ok: await finishSignIn(code, state) }),
+    'content/cancelled': async ({ state }) => {
+      await cancelSignIn(state);
+      return {};
     },
   });
 });

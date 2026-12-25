@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 /**
@@ -52,6 +52,10 @@ describe.each(Object.entries(SAVED))('%s package', (browser, saved) => {
     expect([...(scripts[0]?.matches ?? [])].sort()).toEqual(HOSTS.filter((h) => !h.includes('bedrockxai')));
     expect(scripts[0]?.all_frames).toBeUndefined();
     expect(scripts[0]?.world).toBeUndefined();
+  });
+
+  it('has no script for signing in, because the website has no page for it yet', () => {
+    expect(readdirSync(`.output/${browser}-mv3/content-scripts`).filter((f) => f.endsWith('.js')).sort()).toEqual(['generic.js', 'sites.js']);
   });
 
   it('cannot be reached from web pages and runs only its own code', () => {

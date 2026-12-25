@@ -23,6 +23,14 @@ export type Question = z.infer<typeof Question>;
 export const Answers = z.record(z.string(), z.union([z.string(), z.array(z.string())]));
 export type Answers = z.infer<typeof Answers>;
 
+/** What the panel shows about the person who is signed in. */
+export const Account = z.object({
+  email: z.string().check(z.maxLength(320)),
+  /** The name of the plan, in the words of the website. */
+  plan: z.string().check(z.maxLength(60)),
+});
+export type Account = z.infer<typeof Account>;
+
 /** The server read the text and will not work on it as it is. Not a fault, and nothing that was typed is lost. */
 export const Refusal = z.object({
   reason: z.string(),

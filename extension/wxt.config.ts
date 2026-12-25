@@ -2,8 +2,10 @@ import { defineConfig } from 'wxt';
 import { SITE_MATCHES, TEST_MATCHES } from './src/sites/hosts';
 
 const API = 'https://bedrockxai.com';
-/** Browser tests talk to a server on this machine (tests/e2e/mock-api.ts). */
+/** Browser tests talk to a server on this machine (tests/e2e/api.ts). */
 const TEST_API = 'http://127.0.0.1:4599';
+/** Signing in needs a page on the website that is not there yet (docs/BACKEND_REQUESTS.md, EXT-REQ-01). */
+const signIn = (mode: string): boolean => mode === 'test' || process.env.WXT_SIGN_IN === 'on';
 
 /** A local server may be used while developing, never any other address. */
 function apiOrigin(mode: string): string {
@@ -24,23 +26,31 @@ export default defineConfig({
   vite: ({ mode }) => ({
     define: {
       __API_ORIGIN__: JSON.stringify(apiOrigin(mode)),
-      __SIGN_IN__: JSON.stringify(mode === 'test' || process.env.WXT_SIGN_IN === 'on'),
+      __SIGN_IN__: JSON.stringify(signIn(mode)),
       __TEST_BUILD__: JSON.stringify(mode === 'test'),
     },
     // Source maps never go into a package (docs/SECURITY_REVIEW.md)
     build: { sourcemap: false },
   }),
+  hooks: {
+    // A package without signing in does not carry the script for it either
+    'entrypoints:found': ({ config }, found) => {
+      if (!signIn(config.mode)) found.splice(0, found.length, ...found.filter(({ name }) => name !== 'connect'));
+    },
+  },
   manifest: ({ browser, mode }) => {
     const chromium = browser !== 'firefox' && browser !== 'safari';
     const test = mode === 'test';
     const api = apiOrigin(mode);
+    // While developing, everything comes from a server on this machine, styles are written into the page, and changes arrive by themselves
+    const [local, inline] = mode === 'development' ? [' http://localhost:* http://127.0.0.1:* ws://localhost:*', " 'unsafe-inline'"] : ['', ''];
     return {
       name: 'Bedrock: Build Prompts for AI Tools',
       short_name: 'Bedrock',
       description: 'Type one rough idea in ChatGPT, Claude, Lovable, Bolt or v0. Bedrock asks a few questions and writes the full build prompt.',
       homepage_url: 'https://bedrockxai.com',
       permissions: ['storage', 'activeTab', 'scripting', 'contextMenus', ...(chromium ? ['sidePanel'] : [])],
-      host_permissions: ['https://bedrockxai.com/*', ...SITE_MATCHES, ...(test ? TEST_MATCHES : [])],
+      host_permissions: ['https://bedrockxai.com/*', ...SITE_MATCHES, ...(test || api !== API ? TEST_MATCHES : [])],
       action: { default_title: 'Open Bedrock' },
       commands: {
         'open-bedrock': {
@@ -53,10 +63,10 @@ export default defineConfig({
         extension_pages: [
           "default-src 'self'",
           "script-src 'self'",
-          "style-src 'self'",
-          "img-src 'self' data:",
-          "font-src 'self'",
-          `connect-src ${api}`,
+          `style-src 'self'${inline}`,
+          `img-src 'self' data:${local}`,
+          `font-src 'self'${local}`,
+          `connect-src ${api}${local}`,
           "object-src 'none'",
           "base-uri 'none'",
           "form-action 'none'",

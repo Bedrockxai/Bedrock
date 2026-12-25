@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { browser } from 'wxt/browser';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
-import { clearLocal, forgetPrompts, onCleared } from '../../src/storage/clear';
+import { clearLocal, deletePrompts, forgetPrompts, onCleared } from '../../src/storage/clear';
 import { saveDraft } from '../../src/storage/drafts';
 import { saveLink } from '../../src/storage/links';
 import { addRecent } from '../../src/storage/recent';
@@ -24,6 +24,15 @@ beforeEach(async () => {
 it('forgets prompts and drafts and keeps the settings', async () => {
   await forgetPrompts();
   expect(await keys()).toEqual(['local.schemaVersion', 'local.settings', 'session.link', 'session.token']);
+});
+
+it('deletes the prompts when somebody signs out and wants that, also where one is open', async () => {
+  const told = vi.fn();
+  const stop = onCleared(told);
+  await deletePrompts();
+  expect(await keys()).toEqual(['local.schemaVersion', 'local.settings', 'session.link', 'session.token']);
+  await vi.waitFor(() => expect(told).toHaveBeenCalledOnce());
+  stop();
 });
 
 it('clears everything about the person except the sign-in, and tells the pages that are open', async () => {

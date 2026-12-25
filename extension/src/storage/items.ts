@@ -10,6 +10,8 @@ export interface Item<T> {
   set(value: T): Promise<void>;
   /** Reads, changes and writes without another part of the extension getting in between. */
   update(change: (value: T) => T): Promise<T>;
+  /** Reads and deletes it in one step, so only one asker gets it. Null when it is not the wanted one: then it stays. */
+  take(wanted: (value: T) => boolean): Promise<T | null>;
   remove(): Promise<void>;
 }
 
@@ -48,6 +50,13 @@ export function item<T>(area: Area, key: string, schema: z.ZodMiniType<T>, fallb
         const next = change(await get());
         await set(next);
         return next;
+      }),
+    take: (wanted) =>
+      inTurn(key, async () => {
+        const value = await get();
+        if (!wanted(value)) return null;
+        await store.remove(key);
+        return value;
       }),
     remove: () => inTurn(key, () => store.remove(key)),
   };

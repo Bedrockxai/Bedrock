@@ -9,7 +9,7 @@ import { MAX_PROMPT, writePrompt, type WriteInput } from '../../src/api/synthesi
 import { bodyOf, cut } from './streams';
 
 const load = vi.fn<typeof fetch>();
-const token = vi.fn<(fresh: boolean) => Promise<string | null>>();
+const token = vi.fn<(refused?: string) => Promise<string | null>>();
 let connected = true;
 const client = createClient({ origin: 'https://bedrockxai.com', version: '1.0.0', token, fetch: load, online: () => connected });
 const signal = () => new AbortController().signal;
@@ -88,9 +88,10 @@ describe('asking for questions', () => {
   });
 
   it('gets a new token once when the old one was refused, and only then', async () => {
-    token.mockImplementation(async (fresh) => (fresh ? 'new' : 'old'));
+    token.mockImplementation(async (refused) => (refused === undefined ? 'old' : 'new'));
     load.mockResolvedValueOnce(json({ error: 'x' }, 401)).mockResolvedValueOnce(json({ status: 'questions', questions: [] }));
     await askQuestions(client, IDEA, signal());
+    expect(token.mock.calls).toEqual([[], ['old']]);
     expect(load.mock.calls.map(([, init]) => new Headers(init?.headers).get('authorization'))).toEqual(['Bearer old', 'Bearer new']);
     load.mockClear();
     load.mockImplementation(async () => json({ error: 'x' }, 401));
@@ -134,7 +135,7 @@ describe('when the connection does not work', () => {
       return json({});
     });
     expect(await ask()).toMatchObject({ code: 'TIMEOUT' });
-    expect(AbortSignal.timeout).toHaveBeenCalledWith(30_000);
+    expect(AbortSignal.timeout).toHaveBeenCalledWith(60_000);
   });
 
   it('is quiet when the person went on to something else', async () => {
@@ -230,11 +231,24 @@ describe('writing the prompt', () => {
     expect(await errorOf(write(stop.signal))).toBeInstanceOf(Cancelled);
   });
 
-  it('does not repeat after a refused token', async () => {
-    token.mockResolvedValue('old');
-    load.mockResolvedValue(json({ error: 'x' }, 401));
-    expect(await errorOf(write())).toMatchObject({ code: 'SIGNED_OUT' });
+  it('is not sent again after a refused token, but gets a new one for the next press', async () => {
+    token.mockImplementation(async (refused) => (refused === undefined ? 'old' : 'new'));
+    load.mockImplementation(async () => json({ error: 'x' }, 401));
+    expect(await errorOf(write())).toMatchObject({ code: 'UNKNOWN' });
+    expect(token).toHaveBeenLastCalledWith('old');
     expect(load).toHaveBeenCalledOnce();
+  });
+
+  it('asks the person to sign in when there is no other token', async () => {
+    token.mockImplementation(async (refused) => (refused === undefined ? 'old' : null));
+    load.mockImplementation(async () => json({ error: 'x' }, 401));
+    expect(await errorOf(write())).toMatchObject({ code: 'SIGNED_OUT' });
+    token.mockImplementation(async (refused) => {
+      if (refused !== undefined) throw new ApiError('SIGNED_OUT');
+      return 'old';
+    });
+    expect(await errorOf(write())).toMatchObject({ code: 'SIGNED_OUT' });
+    expect(load).toHaveBeenCalledTimes(2);
   });
 
   it('refuses an answer that the server would not take', async () => {

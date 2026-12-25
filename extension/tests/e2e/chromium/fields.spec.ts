@@ -16,7 +16,7 @@ test.describe('an ordinary page', () => {
   const read = async (extension: Parameters<Parameters<typeof test>[2]>[0]['extension'], page: Awaited<ReturnType<typeof capture>>) => {
     await extension.clickToolbarButton(page);
     const panel = await extension.sidePanel();
-    return { panel, capture: (await panel.ask<{ capture: Capture }>({ type: 'panel/ready' })).capture };
+    return { panel, capture: (await panel.ask<{ capture: Capture }>({ type: 'panel/capture' })).capture };
   };
 
   for (const label of ['Password', 'Email', 'Card number', 'Code']) {

@@ -1,8 +1,9 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { extname, join, resolve } from 'node:path';
+import { answer, seen } from './api.ts';
 
-/** Test pages and, later, a stand-in for the Bedrock server. Only for tests, only on this machine. */
+/** Test pages and a stand-in for the Bedrock server. Only for tests, only on this machine. */
 export const PORT = 4599;
 export const ORIGIN = `http://127.0.0.1:${PORT}`;
 
@@ -11,8 +12,14 @@ const pages: Record<string, string> = {
 };
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css' };
 
-function handle(req: IncomingMessage, res: ServerResponse) {
+async function handle(req: IncomingMessage, res: ServerResponse) {
   const { pathname } = new URL(req.url ?? '/', ORIGIN);
+  if (await answer(req, res, pathname)) return;
+  // What the extension has sent, for the tests. They run in other processes than this server
+  if (pathname === '/seen') {
+    res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(seen));
+    return;
+  }
   const page = pages[pathname];
   if (page) {
     res.writeHead(200, { 'Content-Type': TYPES['.html'] }).end(page);
@@ -28,7 +35,12 @@ function handle(req: IncomingMessage, res: ServerResponse) {
 }
 
 export function startServer(): Promise<Server> {
-  const server = createServer(handle);
+  const server = createServer((req, res) => {
+    handle(req, res).catch((error: unknown) => {
+      console.error('The test server failed', error);
+      res.destroy();
+    });
+  });
   return new Promise((done, fail) => {
     server.once('error', fail);
     server.listen(PORT, '127.0.0.1', () => done(server));

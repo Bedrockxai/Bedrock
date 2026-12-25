@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test as base, chromium, type BrowserContext, type CDPSession, type Page, type Worker } from '@playwright/test';
+import { ORIGIN } from './server.ts';
 
 interface Reply {
   id?: number;
@@ -57,16 +58,23 @@ export class SidePanel {
     return this.run(() => document.body.innerText);
   }
 
-  /** A real click in the middle of the button or link with this name. */
+  /** Waits for the button with this name, then clicks in the middle of it. */
   async click(name: string) {
-    await this.until((t) => t.includes(name), name);
-    const at = await this.run((wanted: string) => {
-      const all = [...document.querySelectorAll<HTMLElement>('button, a, [role="radio"], [role="checkbox"]')];
-      const hit = all.find((e) => (e.getAttribute('aria-label') ?? e.innerText).trim() === wanted) ?? all.find((e) => e.innerText.trim().startsWith(wanted));
-      if (!hit) throw new Error(`No "${wanted}" in: ${all.map((e) => e.innerText || e.getAttribute('aria-label')).join(' | ')}`);
-      hit.scrollIntoView({ block: 'center' });
-      const r = hit.getBoundingClientRect();
-      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    const at = await this.run(async (wanted: string) => {
+      const end = Date.now() + 8000;
+      let last = '';
+      for (;;) {
+        const all = [...document.querySelectorAll<HTMLButtonElement>('button')].filter((e) => !e.disabled);
+        const hit = all.find((e) => (e.getAttribute('aria-label') ?? e.innerText).trim() === wanted);
+        if (hit) {
+          hit.scrollIntoView({ block: 'center' });
+          const r = hit.getBoundingClientRect();
+          // The browser slides the panel open, so the place is only right once it stays the same
+          if (last === `${r.x} ${r.y} ${r.width}`) return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+          last = `${r.x} ${r.y} ${r.width}`;
+        } else if (Date.now() > end) throw new Error(`No "${wanted}" in: ${all.map((e) => e.getAttribute('aria-label') ?? e.innerText).join(' | ')}`);
+        await new Promise((done) => setTimeout(done, 40));
+      }
     }, name);
     for (const type of ['mousePressed', 'mouseReleased']) await this.send('Input.dispatchMouseEvent', { type, ...at, button: 'left', clickCount: 1 });
   }
@@ -89,6 +97,19 @@ export interface Extension {
   worker(): Promise<Worker>;
   /** Presses the extension's button in the browser's toolbar while this page is in front. */
   clickToolbarButton(page: Page): Promise<void>;
+  /**
+   * The browser in the tests has no keyboard shortcuts and no right-click menu of its own, so the event is sent by hand.
+   * It then does not count as a click, the side panel refuses, and the extension has to take its small window.
+   */
+  openSmallWindow(kind?: 'command' | 'menu'): Promise<Page>;
+  /** The same, when the panel is open already. `popup`: the shortcut is pressed in the small window itself. */
+  sendCommand(kind?: 'command' | 'menu', windowType?: 'normal' | 'popup'): Promise<void>;
+  /** An ordinary page with this text in its editor, and no panel open. */
+  openSite(path: string, box: string, text: string): Promise<Page>;
+  /** Closes the side panel and forgets drafts, settings and recent prompts. */
+  forget(): Promise<void>;
+  /** The browser does this by itself after half a minute without work. */
+  stopWorker(): Promise<void>;
   sidePanel(): Promise<SidePanel>;
   sidePanelOpen(): Promise<boolean>;
   closeSidePanel(): Promise<void>;
@@ -112,10 +133,50 @@ export async function launch(build = '.output/chrome-mv3-test', options: { schem
   const targets = async () => (await root.send('Target.getTargets', { filter: [{}] })).targetInfos;
   const panelTarget = async () => (await targets()).find((t) => t.type === 'page' && t.url === `chrome-extension://${id}/sidepanel.html`);
 
-  return {
+  const extension: Extension & { close(): Promise<void> } = {
     context,
     id,
     worker,
+    async openSmallWindow(kind = 'command') {
+      const opened = context.waitForEvent('page');
+      await extension.sendCommand(kind);
+      return opened;
+    },
+    async sendCommand(kind = 'command', windowType = 'normal') {
+      await (await worker()).evaluate(async ([what, type]) => {
+        interface Event { dispatch(...args: unknown[]): void }
+        const { chrome } = globalThis as unknown as { chrome: { tabs: { query(q: object): Promise<object[]> }; commands: { onCommand: Event }; contextMenus: { onClicked: Event } } };
+        const [tab] = await chrome.tabs.query({ active: true, windowType: type });
+        if (what === 'command') chrome.commands.onCommand.dispatch('open-bedrock', tab);
+        else chrome.contextMenus.onClicked.dispatch({ menuItemId: 'write-with-bedrock', editable: true, frameId: 0 }, tab);
+      }, [kind, windowType] as const);
+    },
+    async openSite(path, box, text) {
+      await extension.closeSidePanel();
+      const page = await context.newPage();
+      await page.goto(ORIGIN + path);
+      await page.getByLabel(box).click();
+      await page.keyboard.type(text);
+      return page;
+    },
+    async forget() {
+      // While it closes, it saves what it shows
+      await extension.closeSidePanel();
+      await (await worker()).evaluate(async () => {
+        const { chrome } = globalThis as unknown as { chrome: { storage: Record<'local' | 'session', { clear(): Promise<void> }> } };
+        await Promise.all([chrome.storage.local.clear(), chrome.storage.session.clear()]);
+      });
+    },
+    async stopWorker() {
+      const target = (await targets()).find((t) => t.type === 'service_worker' && t.url.includes(id));
+      if (!target) throw new Error('The worker is not running');
+      await root.send('Target.closeTarget', { targetId: target.targetId });
+      const end = Date.now() + 3000;
+      while ((await targets()).some((t) => t.targetId === target.targetId)) {
+        if (Date.now() > end) throw new Error('The worker did not stop');
+        await new Promise((done) => setTimeout(done, 30));
+      }
+    },
     async clickToolbarButton(page) {
       const session = await context.newCDPSession(page);
       const { targetInfo } = await session.send('Target.getTargetInfo');
@@ -147,6 +208,7 @@ export async function launch(build = '.output/chrome-mv3-test', options: { schem
       rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     },
   };
+  return extension;
 }
 
 /** One browser for all tests of a file. */

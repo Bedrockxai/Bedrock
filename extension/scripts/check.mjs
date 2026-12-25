@@ -1,4 +1,5 @@
-// Runs every check. Things that do not depend on each other run at the same time.
+// Runs every check. Things that do not depend on each other run at the same time. The browser tests come last and alone,
+// because they and the unit tests use two workers each, and more than two would be too much for a small machine.
 //   node scripts/check.mjs           everything
 //   node scripts/check.mjs --quick   without the browser tests
 import { spawn } from 'node:child_process';
@@ -35,8 +36,8 @@ const steps = [
     ['unit tests and coverage', bin('vitest/vitest.mjs'), ['run', '--maxWorkers=2', '--coverage']],
     ['size', 'scripts/check-size.mjs', []],
     ['bundle', 'scripts/check-bundle.mjs', []],
-    ...(quick ? [] : [['browser tests', bin('@playwright/test/cli.js'), ['test']]]),
   ],
+  ...(quick ? [] : [[['browser tests', bin('@playwright/test/cli.js'), ['test']]]]),
 ];
 
 for (const step of steps) {

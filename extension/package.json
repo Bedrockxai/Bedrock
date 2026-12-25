@@ -35,7 +35,6 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@axe-core/playwright": "4.14.1",
     "@lexical/history": "0.54.0",
     "@lexical/rich-text": "0.54.0",
     "@playwright/test": "1.66.1",
@@ -46,6 +45,7 @@
     "@vitest/coverage-v8": "4.1.12",
     "@wxt-dev/module-react": "1.2.2",
     "autoprefixer": "10.5.4",
+    "axe-core": "4.14.1",
     "happy-dom": "21.0.4",
     "lexical": "0.54.0",
     "oxlint": "1.76.0",

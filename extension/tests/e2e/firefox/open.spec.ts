@@ -1,10 +1,10 @@
-import type { Capture } from '../../../src/messaging/protocol.ts';
+import { PLANTS } from '../api.ts';
 import { expect, test, type Firefox } from '../firefox.ts';
 import { ORIGIN } from '../server.ts';
 
-/** An ordinary page with the cursor in its large box, and the sidebar closed. */
+/** An ordinary page with this text in its large box, the cursor in it, and the sidebar closed. */
 async function prepare(firefox: Firefox, text: string) {
-  if (await firefox.sidebarOpen()) await firefox.closeSidebar();
+  await firefox.forget();
   await firefox.goto(`${ORIGIN}/pages/native.html`);
   const at = await firefox.run(() => {
     const box = document.querySelector('#big')!.getBoundingClientRect();
@@ -16,31 +16,27 @@ async function prepare(firefox: Firefox, text: string) {
   return at;
 }
 
-/** What the panel is told when it asks why it was opened. */
-async function expectOpenedWith(firefox: Firefox, text: string) {
-  await firefox.until(() => firefox.sidebarOpen(), 'the sidebar');
-  const page = await firefox.current();
-  await firefox.openExtensionPage('/window.html');
-  const { capture } = await firefox.ask<{ capture: Capture }>({ type: 'panel/ready' });
-  expect(capture.captured?.text).toBe(text);
-  await firefox.closeTab();
-  await firefox.switchTo(page);
+/** The sidebar shows the first question about this text. */
+async function expectQuestions(firefox: Firefox, text: string) {
+  await firefox.until(async () => (await firefox.sidebarText()).includes('Where do you want to use this plant app?'), 'the first question');
+  expect(await firefox.sidebarText()).toContain(text);
 }
 
-test('the toolbar button opens the sidebar with the text of the box', async ({ firefox }) => {
-  await prepare(firefox, 'from the toolbar');
+test('the toolbar button opens the sidebar with the text of the box, and asks nothing by itself', async ({ firefox }) => {
+  await prepare(firefox, PLANTS);
   await firefox.clickToolbarButton();
-  await expectOpenedWith(firefox, 'from the toolbar');
+  await firefox.until(async () => (await firefox.sidebarText()).includes('From 127.0.0.1'), 'where the text is from');
+  expect(await firefox.inSidebar(() => document.querySelector('textarea')?.value)).toBe(PLANTS);
 });
 
-test('Alt+W opens the sidebar with the text of the box', async ({ firefox }) => {
-  await prepare(firefox, 'from the keyboard');
-  await firefox.altKey('w');
-  await expectOpenedWith(firefox, 'from the keyboard');
+test('Alt+W opens the sidebar and asks about the text of the box', async ({ firefox }) => {
+  await prepare(firefox, PLANTS);
+  await firefox.press('Alt+w');
+  await expectQuestions(firefox, PLANTS);
 });
 
-test('the line in the right-click menu opens the sidebar with the text of the box', async ({ firefox }) => {
-  const at = await prepare(firefox, 'from the menu');
+test('the line in the right-click menu opens the sidebar and asks about the text of the box', async ({ firefox }) => {
+  const at = await prepare(firefox, PLANTS);
   await firefox.chooseFromMenu(at.x, at.y);
-  await expectOpenedWith(firefox, 'from the menu');
+  await expectQuestions(firefox, PLANTS);
 });

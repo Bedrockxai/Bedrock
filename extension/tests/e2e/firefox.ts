@@ -28,6 +28,17 @@ export function firefoxPath(): string | null {
   return null;
 }
 
+type Code<T> = ((...args: never[]) => T | Promise<T>) | string;
+
+/** Functions are sent as text. The answer comes back in an envelope, because some errors get lost on the way. */
+const asScript = (fn: Code<unknown>) => `const [args, done] = [Array.from(arguments).slice(0, -1), arguments[arguments.length - 1]];
+  Promise.resolve().then(${typeof fn === 'string' ? `() => ${fn}` : `() => (${fn.toString()})(...args)`}).then((v) => done({ v }), (e) => done({ e: String(e) }));`;
+function opened<T>(envelope: unknown): T {
+  const { v, e } = envelope as { v: T; e?: string };
+  if (e !== undefined) throw new Error(e);
+  return v;
+}
+
 type Reply = [type: number, id: number, error: { error: string; message: string } | null, result: unknown];
 
 export class Firefox {
@@ -167,28 +178,35 @@ export class Firefox {
   }
 
   /** Runs in the page. The function is sent as text, so it cannot use anything from outside. */
-  async run<T>(fn: (...args: never[]) => T | Promise<T>, ...args: unknown[]): Promise<T> {
-    const script = `const [args, done] = [Array.from(arguments).slice(0, -1), arguments[arguments.length - 1]];
-      Promise.resolve().then(() => (${fn.toString()})(...args)).then((v) => done({ v }), (e) => done({ e: String(e) }));`;
-    const out = (await this.value('WebDriver:ExecuteAsyncScript', { script, args, scriptTimeout: 30_000, newSandbox: true })) as { v: T; e?: string };
-    if (out.e !== undefined) throw new Error(out.e);
-    return out.v;
+  async run<T>(fn: Code<T>, ...args: unknown[]): Promise<T> {
+    return opened<T>(await this.value('WebDriver:ExecuteAsyncScript', { script: asScript(fn), args, scriptTimeout: 30_000, newSandbox: true }));
   }
 
-  /** Sends a message the way the panel does and returns the answer. The test has to be in one of the extension's pages. */
-  async ask<T>(message: object): Promise<T> {
-    const answer = await this.run(async (json: string) => {
+  /** Runs in the sidebar. It belongs to the browser's window and not to a tab, so the browser itself has to pass it on. */
+  async inSidebar<T>(fn: Code<T>, ...args: unknown[]): Promise<T> {
+    const pass = async (script: string, given: unknown[]) => {
+      interface Remote { browsingContext: { currentWindowGlobal: { getActor(name: string): { executeScript(script: string, args: unknown[], options: object): Promise<unknown> } } } }
+      const panel = document.querySelector<HTMLIFrameElement>('#sidebar')?.contentDocument?.getElementById('webext-panels-browser') as unknown as Remote;
+      return panel.browsingContext.currentWindowGlobal.getActor('MarionetteCommands').executeScript(script, given, { async: true, timeout: 30_000 });
+    };
+    return opened<T>(await this.chrome(pass, asScript(fn), args));
+  }
+
+  /** Sends a message the way the panel does and returns the answer. In a tab, the test has to be in one of the extension's pages. */
+  async ask<T>(message: object, from: 'sidebar' | 'tab' = 'sidebar'): Promise<T> {
+    const send = async (json: string) => {
       const { browser } = globalThis as unknown as { browser: { windows: { getCurrent(): Promise<{ id: number }> }; runtime: { sendMessage(m: object): Promise<unknown> } } };
       const windowId = (await browser.windows.getCurrent()).id;
       return JSON.stringify(await browser.runtime.sendMessage({ windowId, ...(JSON.parse(json) as object), requestId: crypto.randomUUID() }));
-    }, JSON.stringify(message));
+    };
+    const answer = await (from === 'tab' ? this.run(send, JSON.stringify(message)) : this.inSidebar(send, JSON.stringify(message)));
     const envelope = JSON.parse(answer) as { ok: boolean; value?: T };
     if (!envelope?.ok) throw new Error(`Refused: ${answer}`);
     return envelope.value as T;
   }
 
   /** Runs in the browser itself: toolbar, sidebar, tabs. */
-  async chrome<T>(fn: (...args: never[]) => T | Promise<T>, ...args: unknown[]): Promise<T> {
+  async chrome<T>(fn: Code<T>, ...args: unknown[]): Promise<T> {
     await this.send('Marionette:SetContext', { value: 'chrome' });
     try {
       return await this.run(fn, ...args);
@@ -219,9 +237,48 @@ export class Firefox {
     return this.chrome(() => (window as unknown as { SidebarController: { hide(): void } }).SidebarController.hide());
   }
 
-  /** Alt and a letter, pressed in the browser and not only in the page, so that menus and shortcuts get it. */
-  altKey(letter: string): Promise<void> {
-    return this.chrome((key: string) => {
+  /** Closes the sidebar and forgets drafts, settings and recent prompts. */
+  async forget() {
+    // While it closes, it saves what it shows
+    if (await this.sidebarOpen()) await this.closeSidebar();
+    await this.openExtensionPage('/options.html');
+    await this.run(async () => {
+      const { browser } = globalThis as unknown as { browser: { storage: Record<'local' | 'session', { clear(): Promise<void> }> } };
+      await Promise.all([browser.storage.local.clear(), browser.storage.session.clear()]);
+    });
+    await this.closeTab();
+    const [first] = await this.handles();
+    if (first) await this.switchTo(first);
+  }
+
+  /** What the person sees in the sidebar. */
+  sidebarText(): Promise<string> {
+    return this.inSidebar(() => document.body.innerText);
+  }
+
+  /** Waits until the sidebar is open and shows something. */
+  sidebarReady(): Promise<void> {
+    return this.until(async () => (await this.sidebarOpen()) && (await this.sidebarText()) !== '', 'the sidebar');
+  }
+
+  /** The keys that the person presses now go to the sidebar. */
+  sidebarHasKeyboard(): Promise<boolean> {
+    return this.chrome(() => {
+      const { focus } = (globalThis as unknown as { Services: { focus: { focusedContentBrowsingContext: { currentWindowGlobal: { documentURI: { spec: string } } } | null } } }).Services;
+      return focus.focusedContentBrowsingContext?.currentWindowGlobal.documentURI.spec.endsWith('/sidepanel.html') ?? false;
+    });
+  }
+
+  sidebarWidth(width: number): Promise<void> {
+    return this.chrome((w: number) => document.getElementById('sidebar-box')?.style.setProperty('width', `${w}px`), width);
+  }
+
+  /**
+   * Presses keys one after the other, in the browser and not only in the page. So menus, shortcuts and the sidebar get
+   * them. `Shift+Tab` and `Alt+w` hold the first key.
+   */
+  press(...keys: string[]): Promise<void> {
+    return this.chrome((all: string[]) => {
       interface Processor {
         beginInputTransactionForTests(win: Window): boolean;
         keydown(event: KeyboardEvent): number;
@@ -230,13 +287,16 @@ export class Firefox {
       const { classes, interfaces } = (globalThis as unknown as { Components: { classes: Record<string, { createInstance(type: unknown): Processor }>; interfaces: Record<string, unknown> } }).Components;
       const keys = classes['@mozilla.org/text-input-processor;1']!.createInstance(interfaces.nsITextInputProcessor);
       keys.beginInputTransactionForTests(window);
-      const alt = new window.KeyboardEvent('', { key: 'Alt', code: 'AltLeft', keyCode: 18 });
-      const other = new window.KeyboardEvent('', { key, code: `Key${key.toUpperCase()}`, keyCode: key.toUpperCase().charCodeAt(0) });
-      keys.keydown(alt);
-      keys.keydown(other);
-      keys.keyup(other);
-      keys.keyup(alt);
-    }, letter);
+      const CODES: Record<string, number> = { Alt: 18, Shift: 16, Tab: 9, Enter: 13, Escape: 27, ArrowDown: 40, Space: 32, F6: 117 };
+      const event = (name: string) => new window.KeyboardEvent('', { key: name === 'Space' ? ' ' : name, code: /^[a-z]$/i.test(name) ? `Key${name.toUpperCase()}` : '', keyCode: CODES[name] ?? (/^[a-z0-9]$/i.test(name) ? name.toUpperCase().charCodeAt(0) : 0) });
+      for (const each of all) {
+        const [held, name] = each.includes('+') && each.length > 1 ? each.split('+').map(event) : [null, event(each)];
+        if (held) keys.keydown(held);
+        keys.keydown(name!);
+        keys.keyup(name!);
+        if (held) keys.keyup(held);
+      }
+    }, keys);
   }
 
   /** Opens the menu of the right mouse button at this place and chooses our line in it. */
@@ -289,12 +349,12 @@ export class Firefox {
 
 export const extensionPage = (path: string) => `moz-extension://${FIREFOX_UUID}${path}`;
 
-/** One Firefox for all tests that run after each other. */
-export const test = base.extend<object, { firefox: Firefox }>({
+/** One Firefox for all tests that run after each other. `prefs`: what the person has set in the browser or in the system. */
+export const test = base.extend<object, { firefox: Firefox; prefs: Record<string, string | number | boolean> }>({
+  prefs: [{}, { scope: 'worker', option: true }],
   firefox: [
-    // eslint-disable-next-line no-empty-pattern -- Playwright wants the first argument written like this
-    async ({}, use) => {
-      const firefox = await Firefox.start('.output/firefox-mv3-test');
+    async ({ prefs }, use) => {
+      const firefox = await Firefox.start('.output/firefox-mv3-test', { prefs });
       await use(firefox);
       await firefox.close();
     },

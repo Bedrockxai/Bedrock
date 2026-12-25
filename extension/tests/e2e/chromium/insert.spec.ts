@@ -3,7 +3,7 @@ import { expect, test, type SidePanel } from '../chromium.ts';
 import { asModel, EDITORS, IDEA, PROMPT } from '../samples.ts';
 import { ORIGIN } from '../server.ts';
 
-const ready = async (panel: SidePanel) => (await panel.ask<{ capture: Capture }>({ type: 'panel/ready' })).capture;
+const read = async (panel: SidePanel) => (await panel.ask<{ capture: Capture }>({ type: 'panel/capture' })).capture;
 const text = () => window.report.text();
 const sent = () => [window.report.sends, window.report.enters, window.report.submits];
 
@@ -17,14 +17,13 @@ for (const editor of EDITORS) {
 
     await extension.clickToolbarButton(page);
     const panel = await extension.sidePanel();
-    const { captured } = await ready(panel);
+    const { captured } = await read(panel);
     expect(captured).toMatchObject({ text: IDEA, length: IDEA.length, canInsert: true });
     const { fieldId, textHash } = captured!;
 
     expect(await panel.ask({ type: 'panel/insert', fieldId, expectedHash: textHash, text: PROMPT, force: false })).toMatchObject({ status: 'inserted' });
     expect(await page.evaluate(text)).toBe(asModel(editor, PROMPT));
-    const again = await panel.ask<{ capture: Capture }>({ type: 'panel/capture' });
-    expect(again.capture.captured?.text).toBe(PROMPT);
+    expect((await read(panel)).captured?.text).toBe(PROMPT);
 
     expect(await panel.ask({ type: 'panel/undo', fieldId, force: false })).toMatchObject({ status: 'inserted' });
     expect(await page.evaluate(text)).toBe(IDEA);
@@ -38,7 +37,7 @@ for (const editor of EDITORS) {
     await page.getByLabel('Message').click();
     await extension.clickToolbarButton(page);
     const panel = await extension.sidePanel();
-    const { captured } = await ready(panel);
+    const { captured } = await read(panel);
     expect(captured).toMatchObject({ text: '', length: 0 });
     const { fieldId, textHash } = captured!;
     const insert = (force: boolean) => panel.ask<InsertResult>({ type: 'panel/insert', fieldId, expectedHash: textHash, text: 'line one\nline two', force });

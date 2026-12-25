@@ -11,6 +11,14 @@ async function enter(firefox: Firefox) {
   });
   await firefox.clickAt(at.x, at.y);
 }
+/** Presses the toolbar button, and asks from the sidebar what is in the box. */
+async function read(firefox: Firefox) {
+  await firefox.clickToolbarButton();
+  await firefox.sidebarReady();
+  const { captured } = (await firefox.ask<{ capture: Capture }>({ type: 'panel/capture' })).capture;
+  if (!captured) throw new Error('No box was found');
+  return captured;
+}
 const text = () => window.report.text();
 const sent = () => [window.report.sends, window.report.enters, window.report.submits];
 
@@ -21,48 +29,41 @@ for (const editor of EDITORS) {
     await enter(firefox);
     await firefox.type(IDEA);
     expect(await firefox.run(text)).toBe(IDEA);
-    await firefox.clickToolbarButton();
+    const box = await read(firefox);
+    expect(box).toMatchObject({ text: IDEA, canInsert: true });
 
-    // The sidebar cannot be reached by a test, so another page of the extension speaks for it. The page is then in the
-    // background, the same as on a phone, where the panel is a tab of its own.
-    await firefox.openExtensionPage('/window.html');
+    // From another tab, so the page is in the background. That is how it works on a phone, where the panel is a tab
+    await firefox.openExtensionPage('/options.html');
     const panel = await firefox.current();
-    const { captured } = (await firefox.ask<{ capture: Capture }>({ type: 'panel/ready' })).capture;
-    expect(captured).toMatchObject({ text: IDEA, canInsert: true });
-    const { fieldId, textHash } = captured!;
-
     const started = Date.now();
-    expect(await firefox.ask({ type: 'panel/insert', fieldId, expectedHash: textHash, text: PROMPT, force: false })).toMatchObject({ status: 'inserted' });
+    expect(await firefox.ask({ type: 'panel/insert', fieldId: box.fieldId, expectedHash: box.textHash, text: PROMPT, force: false }, 'tab')).toMatchObject({ status: 'inserted' });
     expect(Date.now() - started).toBeLessThan(1500);
     await firefox.switchTo(page);
     expect(await firefox.run(text)).toBe(asModel(editor, PROMPT));
-
     await firefox.switchTo(panel);
-    expect(await firefox.ask({ type: 'panel/undo', fieldId, force: false })).toMatchObject({ status: 'inserted' });
+    expect(await firefox.ask({ type: 'panel/undo', fieldId: box.fieldId, force: false }, 'tab')).toMatchObject({ status: 'inserted' });
+    await firefox.closeTab();
     await firefox.switchTo(page);
     expect(await firefox.run(text)).toBe(IDEA);
+    expect(await firefox.run(sent)).toEqual([0, 0, 0]);
+  });
 
-    // From an empty box and back to it
+  test(`${editor}: text that changed is only replaced when the person says so, and undo works from an empty box`, async ({ firefox }) => {
     await firefox.goto(`${ORIGIN}/pages/${editor}.html`);
     await enter(firefox);
-    await firefox.clickToolbarButton();
-    await firefox.switchTo(panel);
-    const empty = (await firefox.ask<{ capture: Capture }>({ type: 'panel/ready' })).capture.captured!;
-    expect(empty.text).toBe('');
-    const insert = (force: boolean) => firefox.ask<InsertResult>({ type: 'panel/insert', fieldId: empty.fieldId, expectedHash: empty.textHash, text: 'line one\nline two', force });
+    const box = await read(firefox);
+    expect(box.text).toBe('');
+    const insert = (force: boolean) => firefox.ask<InsertResult>({ type: 'panel/insert', fieldId: box.fieldId, expectedHash: box.textHash, text: 'line one\nline two', force });
     expect(await insert(false)).toMatchObject({ status: 'inserted' });
-    expect(await firefox.ask({ type: 'panel/undo', fieldId: empty.fieldId, force: false })).toMatchObject({ status: 'inserted' });
-    await firefox.switchTo(page);
+    expect(await firefox.ask({ type: 'panel/undo', fieldId: box.fieldId, force: false })).toMatchObject({ status: 'inserted' });
     expect(await firefox.run(text)).toBe('');
 
     // Typed meanwhile
     await enter(firefox);
     await firefox.type('mine');
-    await firefox.switchTo(panel);
     expect(await insert(false)).toEqual({ status: 'changed' });
+    expect(await firefox.run(text)).toBe('mine');
     expect(await insert(true)).toMatchObject({ status: 'inserted' });
-    await firefox.closeTab();
-    await firefox.switchTo(page);
     expect(await firefox.run(text)).toBe(asModel(editor, 'line one\nline two'));
     expect(await firefox.run(sent)).toEqual([0, 0, 0]);
   });

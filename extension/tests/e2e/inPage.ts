@@ -14,6 +14,9 @@ export const tooWide = (): string[] =>
     .filter((e) => e.clientWidth > 1 && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX !== 'visible' && !e.closest('pre, .sr-only'))
     .map((e) => `${e.tagName.toLowerCase()}.${e.className} ${e.scrollWidth} > ${e.clientWidth}`);
 
+/** By how many pixels the whole page could be pushed up. Only its middle may scroll, or the bar at the top is gone for good. */
+export const tooTall = (): number => document.documentElement.scrollHeight - document.documentElement.clientHeight;
+
 /** Words of a script that starts on the right, in a place that starts on the left. */
 export const wrongWay = (): string[] =>
   [...document.querySelectorAll<HTMLElement>('h1, h2, h3, p, li, span, blockquote, td, textarea')]

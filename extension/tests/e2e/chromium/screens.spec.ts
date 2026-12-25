@@ -1,5 +1,5 @@
 import { expect, test } from '../chromium.ts';
-import { axe, settled, tooWide, wrongWay } from '../inPage.ts';
+import { axe, settled, tooTall, tooWide, wrongWay } from '../inPage.ts';
 import { show, STATES } from '../states.ts';
 
 test.describe.configure({ mode: 'parallel' });
@@ -24,6 +24,7 @@ for (const [i, state] of STATES.entries()) {
       await page.evaluate(settled);
       const where = `${size.width} pixels, ${text} text`;
       expect.soft(await page.evaluate(tooWide), `${where}: too wide`).toEqual([]);
+      expect.soft(await page.evaluate(tooTall), `${where}: the whole page can move`).toBe(0);
       expect.soft(await page.evaluate(axe), `${where}: accessibility`).toEqual([]);
     }
     await page.close();

@@ -29,7 +29,14 @@ npm run test:e2e       # only the browser tests. Build first: node scripts/build
 
 `node tests/e2e/pictures.ts` takes the pictures of all screens in `docs/screens`.
 
-`node tests/e2e/real.ts` writes one prompt with the package for Chrome and the real server. Nothing runs it by itself, because it costs two AI requests. Use it once before a release.
+Four things are only run by hand:
+
+| | |
+|---|---|
+| `node tests/e2e/live.ts chrome bolt v0` | Tries the button, the drawer and a long prompt on the live pages, without an account and without sending anything. Also with `msedge` and `firefox`. What it prints belongs in `docs/TEST_MATRIX.md` |
+| `node scripts/build-all.mjs --check` | Builds the extension with one more page, on which a person tries sites that need an account. `docs/TEST_MATRIX.md` says how |
+| `node tests/e2e/record.ts bolt v0` | Draws the text boxes of the live pages again for our tests, when a site has changed |
+| `node tests/e2e/real.ts` | Writes one prompt with the package for Chrome and the real server. It costs two AI requests. Use it once before a release |
 
 The browser tests start Chromium and a real Firefox, at most one of each or two Chromium at a time. A small server stands in for Bedrock (`tests/e2e/api.ts`), so nothing costs money and nothing leaves the computer. Playwright brings Chromium (`npx playwright install chromium`). For Firefox: `npx @puppeteer/browsers install firefox@stable --path .browsers`, or set `FIREFOX_PATH`.
 
@@ -39,7 +46,10 @@ The browser tests start Chromium and a real Firefox, at most one of each or two 
 |---|---|
 | `entrypoints/` | The files the browser starts: background, script in the page, panel, window, settings |
 | `src/app`, `src/screens`, `src/components` | The panel |
-| `src/sites` | Finding, reading and filling the text box of a site |
+| `src/sites` | Finding, reading and filling the text box of a site, and the place for the button |
+| `src/content` | What stands in the page: the button, and the drawer in Firefox and Safari |
+| `src/hosts` | Where the panel opens: side panel, sidebar, drawer or window |
+| `src/check` | Trying real sites by hand. It is in no package for a store |
 | `src/api` | Talking to the Bedrock server |
 | `src/messaging` | Messages between the parts, each one checked |
 | `docs/` | Decisions, privacy, permissions, store texts |

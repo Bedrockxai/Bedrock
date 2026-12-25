@@ -130,3 +130,23 @@ Errors: `{ error, code }` with status 400 and `EXTENSION_CODE_INVALID` (unknown,
 **Tests I expect:** a header with other content is not logged.
 
 **Status:** open
+
+## EXT-REQ-07: A section about the extension on the privacy page
+
+**Needed for:** the stores. All of them ask for the address of a privacy policy that covers the extension, and the Chrome Web Store wants a sentence about "Limited Use" on a page of the website.
+
+**Blocking:** publishing in the stores. Nothing in the extension.
+
+**Contract:** a new section on `/privacy` with the heading "The Bedrock browser extension" and an `id` of `extension`, so that a link can lead straight to it. The text can be taken from [PRIVACY.md](PRIVACY.md), which is checked against the code. This sentence has to be in it word for word:
+
+> The use of information received from Google APIs will adhere to the Chrome Web Store User Data Policy, including the Limited Use requirements.
+
+While somebody is on that page: it names Hugging Face as an AI provider. The server code uses Groq, Google Gemini and OpenRouter only (`api/_lib/loadBalancer.ts`).
+
+**Security:** none.
+
+**Fallback until then:** the link **Privacy** in the extension's settings opens `/privacy` as it is.
+
+**Tests I expect:** the page has an element with the id `extension`.
+
+**Status:** open

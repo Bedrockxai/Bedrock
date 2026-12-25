@@ -1,5 +1,6 @@
 /* The Android app's own values (bedrock-mobile/src/ui/theme.ts). */
-:root {
+:root,
+[data-background='black'] {
   color-scheme: dark;
   --bg: #000000;
   --card: #0b0f10;
@@ -7,15 +8,49 @@
   --high: #1d2526;
   --line: rgba(255, 255, 255, 0.09);
   --ink: #f4f7f7;
+  --text: #dce3e3;
   --sub: #9da8a8;
   --faint: #7f8a8a;
   --pale: #b2ebdf;
   --accent: #7cdbcb;
   --mid: #4fb0a1;
   --deep: #1f7a6e;
+  --tint: rgba(124, 219, 203, 0.11);
   --on-accent: #04211c;
   --warn: #f4c76b;
   --bad: #ff9191;
   --code: #b5c9fa;
   --logo: #87d7b6;
+  --scrim: rgba(0, 0, 0, 0.62);
+}
+[data-background='slate'] {
+  --bg: #070a12;
+  --card: #0e131e;
+  --raised: #161d2b;
+  --high: #212a3b;
+}
+[data-background='amber'] {
+  --bg: #0c0906;
+  --card: #15110c;
+  --raised: #1f1912;
+  --high: #2b2419;
+}
+[data-background='emerald'] {
+  --bg: #040d08;
+  --card: #0a1610;
+  --raised: #122119;
+  --high: #1b2e24;
+}
+[data-background='violet'] {
+  --bg: #0b0714;
+  --card: #130e20;
+  --raised: #1d162e;
+  --high: #29203f;
+}
+/* Everything is measured in rem, so this moves the whole panel. The browser's own text size still counts. */
+:root[data-text='small'] {
+  font-size: 94%;
+}
+:root[data-text='large'] {
+  font-size: 112%;
 }

@@ -1,6 +1,7 @@
 import type { Config } from 'tailwindcss';
+import plugin from 'tailwindcss/plugin';
 
-/** Every colour, size and radius comes from src/styles/tokens.css. */
+/** Every colour comes from src/styles/tokens.css. Sizes are in rem, so the text size in the settings moves them all. */
 export default {
   content: ['./entrypoints/**/*.{html,tsx}', './src/**/*.tsx'],
   theme: {
@@ -13,12 +14,14 @@ export default {
       high: 'var(--high)',
       line: 'var(--line)',
       ink: 'var(--ink)',
+      text: 'var(--text)',
       sub: 'var(--sub)',
       faint: 'var(--faint)',
       pale: 'var(--pale)',
       accent: 'var(--accent)',
       mid: 'var(--mid)',
       deep: 'var(--deep)',
+      tint: 'var(--tint)',
       'on-accent': 'var(--on-accent)',
       warn: 'var(--warn)',
       bad: 'var(--bad)',
@@ -30,9 +33,27 @@ export default {
       sans: ['"Inter Variable"', 'system-ui', 'sans-serif'],
       mono: ['"Fira Code Variable"', 'ui-monospace', 'monospace'],
     },
+    fontSize: {
+      title: ['1.5rem', '1.875rem'],
+      question: ['1.25rem', '1.625rem'],
+      action: ['0.9375rem', '1.25rem'],
+      body: ['0.9375rem', '1.4375rem'],
+      muted: ['0.875rem', '1.25rem'],
+      small: ['0.8125rem', '1.25rem'],
+    },
     extend: {
+      animation: {
+        rise: 'rise 220ms cubic-bezier(0.2, 0.8, 0.2, 1)',
+        slide: 'slide 220ms cubic-bezier(0.2, 0.8, 0.2, 1)',
+        fade: 'fade 120ms',
+        turn: 'turn 800ms linear infinite',
+      },
       transitionTimingFunction: { out: 'cubic-bezier(0.2, 0.8, 0.2, 1)' },
       transitionDuration: { fast: '120ms', normal: '220ms' },
     },
   },
+  plugins: [
+    // Less movement, asked for by the system or in our settings
+    plugin(({ addVariant }) => addVariant('still', '[data-motion="less"] &')),
+  ],
 } satisfies Config;

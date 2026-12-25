@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { browser } from 'wxt/browser';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { MAX_RECENT, addRecent, clearRecent, recentPrompts, removeRecent } from '../../src/storage/recent';
-import { clearDrafts, dropDraft, loadDraft, saveDraft, type Draft } from '../../src/storage/drafts';
+import { clearDrafts, dropDraft, dropOldDrafts, loadDraft, saveDraft, type Draft } from '../../src/storage/drafts';
 import { migrate } from '../../src/storage/migrations';
 import { defaults, onSettings, settings } from '../../src/storage/settings';
 import { recent, states } from './flows';
@@ -31,11 +31,21 @@ describe('drafts', () => {
     expect(await loadDraft('local', 9, [9, 2, 1])).toBeNull();
   });
 
-  it('last seven days', async () => {
+  it('last seven days, and then they are really gone', async () => {
     await saveDraft('local', draft(1, Date.now() - 167 * HOUR));
     expect(await loadDraft('local', 1, [1])).not.toBeNull();
     await saveDraft('local', draft(1, Date.now() - 169 * HOUR));
     expect(await loadDraft('local', 1, [1])).toBeNull();
+    expect(await stored('local.draft')).toEqual([]);
+  });
+
+  it('go after seven days also when nobody opens Bedrock again. The others stay', async () => {
+    await dropOldDrafts('local');
+    expect(await stored('local.draft')).toBeUndefined();
+    await saveDraft('local', draft(1, Date.now() - 169 * HOUR));
+    await saveDraft('local', draft(2));
+    await dropOldDrafts('local');
+    expect(await stored('local.draft')).toMatchObject([{ windowId: 2 }]);
   });
 
   it('do not pile up', async () => {

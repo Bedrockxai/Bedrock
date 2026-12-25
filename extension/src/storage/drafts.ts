@@ -27,6 +27,13 @@ const list = {
   session: item<Draft[]>('session', 'session.draft', z.array(Draft), () => []),
 } satisfies Record<Area, unknown>;
 
+const isFresh = (draft: Draft): boolean => now() - draft.at < KEPT_MS;
+
+/** No draft is kept longer than promised (docs/PRIVACY.md). */
+export async function dropOldDrafts(area: Area): Promise<void> {
+  if (!(await list[area].get()).every(isFresh)) await list[area].update((all) => all.filter(isFresh));
+}
+
 /** Every window of the browser has its own panel, and so its own draft. */
 export async function saveDraft(area: Area, draft: Draft): Promise<void> {
   const put = (all: Draft[]) => [draft, ...all.filter((d) => d.windowId !== draft.windowId)].slice(0, MAX_DRAFTS);
@@ -38,8 +45,9 @@ export async function saveDraft(area: Area, draft: Draft): Promise<void> {
  * no open window. Drafts of the session never change hands: they can come from a private window.
  */
 export async function loadDraft(area: Area, windowId: number, openWindows: readonly number[]): Promise<Draft | null> {
-  const fresh = (await list[area].get()).filter((d) => now() - d.at < KEPT_MS);
-  return fresh.find((d) => d.windowId === windowId) ?? (area === 'local' ? fresh.find((d) => !openWindows.includes(d.windowId)) : null) ?? null;
+  await dropOldDrafts(area);
+  const all = await list[area].get();
+  return all.find((d) => d.windowId === windowId) ?? (area === 'local' ? all.find((d) => !openWindows.includes(d.windowId)) : null) ?? null;
 }
 
 /** When a draft was taken over from another window, or is not wanted any more. */

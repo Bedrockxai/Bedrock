@@ -131,6 +131,7 @@ The differences that can be seen are in `docs/screens/README.md`, with pictures.
 | 2026-12-25 | The licences of React, Zod, Lucide, WXT and Tailwind are in the packages (`public/licenses.txt`) | MIT and ISC ask for that, and the build throws the comments away. A test notices a new version |
 | 2026-12-25 | The pictures for the stores show Bolt | It is one of the two sites that let an automatic browser in, and it can be used without an account, so nobody's data is in the picture |
 | 2026-12-25 | The short text in the stores names the five sites | The brief has two texts, one for the package with the names and one for the listing without. Chrome and Edge show the one from the package, so there can only be one. They allow names of products when they help people. The text without names is ready in `docs/STORE_LISTING.md` |
+| 2026-12-26 | The Firefox of the tests is told not to start with Windows (`tests/e2e/firefox.ts`) | Mozilla switches that on for new profiles, and every test run has a new one. After a restart the test copy opened by itself on Atharva's computer |
 | 2026-12-25 | A Markdown reader with limits | A prompt with 50,000 open brackets took 13 seconds, and some never ended. An AI that repeats itself writes such texts |
 
 ## Not verified

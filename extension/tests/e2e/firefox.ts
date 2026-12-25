@@ -70,6 +70,10 @@ export class Firefox {
       'datareporting.policy.dataSubmissionEnabled': false,
       'app.update.disabledForTesting': true,
       'toolkit.cosmeticAnimations.enabled': false,
+      // With a new profile, Firefox on Windows puts itself into the autostart and the start menu of the person who runs the
+      // tests. The first line says that it is done already. A copy without an installer still makes one plain shortcut
+      'browser.startup.windowsLaunchOnLogin.alreadyApplied': true,
+      'browser.privateWindowSeparation.enabled': false,
       ...options.prefs,
     };
     writeFileSync(join(profile, 'user.js'), Object.entries(prefs).map(([k, v]) => `user_pref(${JSON.stringify(k)}, ${JSON.stringify(v)});\n`).join(''));

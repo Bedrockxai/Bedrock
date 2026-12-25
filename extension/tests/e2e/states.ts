@@ -3,6 +3,7 @@ import type { ErrorCode } from '../../src/api/errors.ts';
 import type { Question } from '../../src/api/schemas.ts';
 import type { Flow, Recent } from '../../src/app/state.ts';
 import type { Target } from '../../src/storage/drafts.ts';
+import { PERSON, SAMPLE_TOKEN } from './account.ts';
 import { PLANTS, WRITTEN } from './api.ts';
 
 /** Every screen of the panel, for the accessibility check and for the pictures. */
@@ -10,6 +11,8 @@ export interface State {
   name: string;
   flow?: Flow;
   target?: boolean;
+  /** Somebody is signed in. */
+  account?: boolean;
   /** What the person does then. */
   act?(page: Page): Promise<unknown>;
   /** It moves by itself, so a picture of it is never the same twice. */
@@ -64,6 +67,16 @@ const open = (name: string | RegExp, title: string) => async (page: Page) => {
   await press(name)(page);
   await page.getByRole('heading', { name: title, exact: true }).waitFor();
 };
+const recent = async (page: Page) => {
+  await press('Menu')(page);
+  await press('Recent prompts')(page);
+  await page.getByRole('searchbox').waitFor();
+};
+const settings = async (page: Page) => {
+  await press('Menu')(page);
+  await press('Settings')(page);
+  await page.getByRole('heading', { name: 'Appearance' }).waitFor();
+};
 const ask = (idea: string) => async (page: Page) => {
   await page.getByRole('textbox').fill(idea);
   await page.keyboard.press('Enter');
@@ -108,21 +121,33 @@ export const STATES: State[] = [
   { name: 'result-open-in', flow: result(), act: open('Open in', 'Copy and open in') },
   { name: 'error-provider', flow: failed('PROVIDER_DOWN') },
   { name: 'error-quota', flow: failed('QUOTA', { plans: true }) },
+  { name: 'sign-in', flow: failed('SIGNED_OUT') },
   { name: 'export', flow: result(), act: open('Export', 'Export') },
+  { name: 'recent', act: recent },
   {
-    name: 'recent',
+    name: 'recent-account',
+    account: true,
     act: async (page) => {
-      await press('Menu')(page);
-      await press('Recent prompts')(page);
-      await page.getByRole('searchbox').waitFor();
+      await recent(page);
+      await page.getByText('Plant care app with reminders').scrollIntoViewIfNeeded();
+      await page.getByText('Logo and signs for a barber shop').scrollIntoViewIfNeeded();
+    },
+  },
+  { name: 'settings', act: settings },
+  {
+    name: 'settings-account',
+    account: true,
+    act: async (page) => {
+      await settings(page);
+      await page.getByRole('button', { name: 'Support' }).scrollIntoViewIfNeeded();
     },
   },
   {
-    name: 'settings',
+    name: 'settings-sign-out',
+    account: true,
     act: async (page) => {
-      await press('Menu')(page);
-      await press('Settings')(page);
-      await page.getByRole('heading', { name: 'Appearance' }).waitFor();
+      await settings(page);
+      await open('Sign out', 'Sign out?')(page);
     },
   },
 ];
@@ -134,8 +159,13 @@ export function stored(state: State, windowId: number, now: number): { local: Re
       'local.schemaVersion': 1,
       'local.recent': recents(now),
       'local.draft': state.flow ? [{ windowId, at: now, flow: state.flow, target: state.target ? TARGET : null }] : [],
+      'local.account': state.account ? { ...PERSON, since: 1 } : null,
+      'local.refresh': null,
     },
-    session: { 'session.link': { [FIELD]: { tabId: 1, frameId: 0, windowId } } },
+    session: {
+      'session.link': { [FIELD]: { tabId: 1, frameId: 0, windowId } },
+      'session.token': state.account ? { token: SAMPLE_TOKEN, until: now + 24 * HOUR } : null,
+    },
   };
 }
 

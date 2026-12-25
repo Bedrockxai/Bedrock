@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { personOf, profile, prompts } from './account.ts';
 
 /**
  * A stand-in for the Bedrock server, with the real addresses, field names and error codes (docs/DISCOVERY.md). It has no
@@ -22,6 +23,8 @@ const EVENTS = RECORDED.split('\n\n').filter(Boolean).map((event) => `${event}\n
 export interface Seen {
   method: string;
   path: string;
+  /** What follows the path, for example `?action=…`. */
+  query: string;
   headers: IncomingMessage['headers'];
   body: Record<string, unknown>;
   /** The browser hung up before the answer was complete. */
@@ -41,11 +44,12 @@ async function bodyOf(req: IncomingMessage): Promise<Record<string, unknown>> {
 }
 
 /** The same mistake for every request, where the words ask for one. True: the answer is out. */
-function refuse(res: ServerResponse, words: string, nth: number): boolean {
-  if (words.includes('[busy once]') && nth === 1) json(res, 429, { error: 'Too many requests', code: 'RATE_LIMIT_EXCEEDED', retryAfterSeconds: 2 }, { 'Retry-After': '2' });
+function refuse(req: IncomingMessage, res: ServerResponse, words: string, nth: number): boolean {
+  if (words.includes('[token refused once]') && nth === 1) json(res, 401, { error: 'Unauthorized' });
+  else if (words.includes('[busy once]') && nth === 1) json(res, 429, { error: 'Too many requests', code: 'RATE_LIMIT_EXCEEDED', retryAfterSeconds: 2 }, { 'Retry-After': '2' });
   else if (words.includes('[quota]')) json(res, 429, { error: 'Free tier quota exceeded', code: 'FREE_TIER_QUOTA_EXCEEDED', limit: 10, used: 10, resetMs: 18_000_000 });
   else if (words.includes('[down]')) json(res, 503, { error: 'AI service busy', code: 'AI_ALL_PROVIDERS_FAILED' }, { 'Retry-After': '15' });
-  else if (words.includes('[account]')) json(res, 401, { error: 'Unauthorized' });
+  else if (words.includes('[account]') && !personOf(req)) json(res, 401, { error: 'Unauthorized' });
   else return false;
   return true;
 }
@@ -69,9 +73,9 @@ async function write(res: ServerResponse, words: string) {
 }
 
 /** False: this address belongs to something else. */
-export async function answer(req: IncomingMessage, res: ServerResponse, path: string): Promise<boolean> {
+export async function answer(req: IncomingMessage, res: ServerResponse, { pathname: path, search: query, searchParams }: URL): Promise<boolean> {
   if (!path.startsWith('/api/')) return false;
-  const entry: Seen = { method: req.method ?? '', path, headers: req.headers, body: await bodyOf(req), aborted: false };
+  const entry: Seen = { method: req.method ?? '', path, query, headers: req.headers, body: await bodyOf(req), aborted: false };
   seen.push(entry);
   res.on('close', () => (entry.aborted = !res.writableFinished));
   const { body } = entry;
@@ -82,17 +86,19 @@ export async function answer(req: IncomingMessage, res: ServerResponse, path: st
   const nth = (counts.get(key) ?? 0) + 1;
   counts.set(key, nth);
 
-  if (req.method !== 'POST') res.writeHead(405).end();
+  if (path === '/api/prompts') json(res, ...prompts(req, searchParams));
+  else if (req.method !== 'POST') res.writeHead(405).end();
+  else if (path === '/api/user/profile') json(res, ...profile(req, searchParams.get('action'), body));
   else if (path === '/api/ai/generate-questions') {
     if (words.includes('[slow]')) await pause(1500);
     if (words.includes('[vague]') && !body.force) json(res, 200, { status: 'needs_detail', reason: 'not_a_request', examples: ['An app that reminds me to water my plants', 'A poster for our summer party'], canOverride: true });
-    else if (!refuse(res, words, nth)) json(res, 200, { status: 'questions', clarity: 'vague', questions: words.includes('[clear]') ? [] : QUESTIONS });
+    else if (!refuse(req, res, words, nth)) json(res, 200, { status: 'questions', clarity: 'vague', questions: words.includes('[clear]') ? [] : QUESTIONS });
   } else if (path === '/api/ai/synthesize') {
     if (words.includes('[quiet]')) await pause(800);
-    if (!refuse(res, words, nth)) await write(res, words);
+    if (!refuse(req, res, words, nth)) await write(res, words);
   } else if (path === '/api/ai/refine') {
     if (words.includes('[slow]')) await pause(1500);
-    if (!refuse(res, words, nth)) json(res, 200, { updatedMarkdown: `${String(body.currentPrompt)}\n\n## Changed\n\n${words}`, summary: `The prompt now follows your wish: ${words}` });
+    if (!refuse(req, res, words, nth)) json(res, 200, { updatedMarkdown: `${String(body.currentPrompt)}\n\n## Changed\n\n${words}`, summary: `The prompt now follows your wish: ${words}` });
   } else res.writeHead(404).end();
   return true;
 }

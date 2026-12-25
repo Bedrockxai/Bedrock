@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { extname, join, resolve } from 'node:path';
+import { CONNECT_PAGE, end } from './account.ts';
 import { answer, seen } from './api.ts';
 
 /** Test pages and a stand-in for the Bedrock server. Only for tests, only on this machine. */
@@ -8,16 +9,23 @@ export const PORT = 4599;
 export const ORIGIN = `http://127.0.0.1:${PORT}`;
 
 const pages: Record<string, string> = {
+  '/extension/connect': CONNECT_PAGE,
   '/plain': '<!doctype html><html lang="en"><title>Plain page</title><h1>Plain page</h1><p>Nothing to type in here.</p></html>',
 };
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css' };
 
 async function handle(req: IncomingMessage, res: ServerResponse) {
-  const { pathname } = new URL(req.url ?? '/', ORIGIN);
-  if (await answer(req, res, pathname)) return;
+  const address = new URL(req.url ?? '/', ORIGIN);
+  const { pathname } = address;
+  if (await answer(req, res, address)) return;
   // What the extension has sent, for the tests. They run in other processes than this server
   if (pathname === '/seen') {
     res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(seen));
+    return;
+  }
+  if (pathname === '/end-connection') {
+    end(req);
+    res.writeHead(204).end();
     return;
   }
   const page = pages[pathname];

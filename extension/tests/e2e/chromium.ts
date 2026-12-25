@@ -108,6 +108,8 @@ export interface Extension {
   openSite(path: string, box: string, text: string): Promise<Page>;
   /** Closes the side panel and forgets drafts, settings and recent prompts. */
   forget(): Promise<void>;
+  /** Runs next to our own script in this page, with exactly its rights. */
+  asContentScript<T>(page: Page, fn: () => Promise<T>): Promise<T>;
   /** The browser does this by itself after half a minute without work. */
   stopWorker(): Promise<void>;
   sidePanel(): Promise<SidePanel>;
@@ -166,6 +168,18 @@ export async function launch(build = '.output/chrome-mv3-test', options: { schem
         const { chrome } = globalThis as unknown as { chrome: { storage: Record<'local' | 'session', { clear(): Promise<void> }> } };
         await Promise.all([chrome.storage.local.clear(), chrome.storage.session.clear()]);
       });
+    },
+    async asContentScript<T>(page: Page, fn: () => Promise<T>) {
+      const session = await context.newCDPSession(page);
+      const worlds: { id: number; origin: string }[] = [];
+      session.on('Runtime.executionContextCreated', (event) => worlds.push(event.context));
+      await session.send('Runtime.enable');
+      const ours = worlds.find((world) => world.origin === `chrome-extension://${id}`);
+      if (!ours) throw new Error('Our script is not in this page');
+      const { result, exceptionDetails } = await session.send('Runtime.evaluate', { contextId: ours.id, expression: `(${fn.toString()})()`, awaitPromise: true, returnByValue: true });
+      await session.detach();
+      if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? 'Failed in the page');
+      return result.value as T;
     },
     async stopWorker() {
       const target = (await targets()).find((t) => t.type === 'service_worker' && t.url.includes(id));

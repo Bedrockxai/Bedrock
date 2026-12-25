@@ -205,6 +205,22 @@ export class Firefox {
     return envelope.value as T;
   }
 
+  /** Runs next to our own script in the page of this tab, with exactly its rights. The test has to be in that tab. */
+  async asContentScript<T>(fn: () => Promise<T>): Promise<T> {
+    const page = await this.current();
+    const url = await this.run(() => location.href);
+    await this.openExtensionPage('/options.html');
+    const answer = await this.run<string>(`(async () => {
+      const [tab] = (await browser.tabs.query({})).filter((t) => t.url === ${JSON.stringify(url)});
+      const [{ result, error }] = await browser.scripting.executeScript({ target: { tabId: tab.id }, func: ${fn.toString()} });
+      if (error) throw error;
+      return JSON.stringify(result);
+    })()`);
+    await this.closeTab();
+    await this.switchTo(page);
+    return JSON.parse(answer) as T;
+  }
+
   /** Runs in the browser itself: toolbar, sidebar, tabs. */
   async chrome<T>(fn: Code<T>, ...args: unknown[]): Promise<T> {
     await this.send('Marionette:SetContext', { value: 'chrome' });

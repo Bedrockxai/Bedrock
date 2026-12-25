@@ -198,5 +198,5 @@ test('what leaves the browser: the idea and the answers, and nothing about the p
   const sent = JSON.stringify([asked?.body, Object.entries(asked?.headers ?? {}).filter(([name]) => name !== 'host')]);
   expect(sent).not.toMatch(/127\.0\.0\.1|prosemirror/i);
   // The browser asks nobody first whether it may, because the extension has the permission for this address
-  expect((await everything()).filter((s) => s.method !== 'POST')).toEqual([]);
+  expect((await everything()).filter((s) => s.method === 'OPTIONS')).toEqual([]);
 });

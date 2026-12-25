@@ -133,6 +133,22 @@ test('Hide on this site: gone at once and after loading again, and back from the
   await page.close();
 });
 
+test('a page that loads while the extension is being installed gets the script twice, and still has one button that works', async ({ extension }) => {
+  const page = await onSite(extension, 'prosemirror.html', PLANTS);
+  await buttonAt(page);
+  await page.evaluate(() => document.querySelector('bedrock-button')!.toggleAttribute('data-first'));
+  await (await extension.worker()).evaluate(async () => {
+    const { chrome } = globalThis as unknown as { chrome: { tabs: { query(q: object): Promise<{ id: number }[]> }; scripting: { executeScript(o: object): Promise<unknown> } } };
+    const [tab] = await chrome.tabs.query({ active: true, windowType: 'normal' });
+    await chrome.scripting.executeScript({ target: { tabId: tab!.id }, files: ['/content-scripts/sites.js'] });
+  });
+  // The first one is gone, only the second is there
+  await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('bedrock-button')].map((e) => e.hasAttribute('data-first')))).toEqual([false]);
+  await pressButton(page);
+  await (await extension.sidePanel()).until((t) => t.includes(QUESTION), 'the first question');
+  await page.close();
+});
+
 test('after an update, an open page has one button that works. When the extension is removed, it goes without a word', async () => {
   test.setTimeout(90_000);
   const extension = await launch();

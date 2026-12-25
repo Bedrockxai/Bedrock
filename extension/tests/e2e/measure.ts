@@ -5,7 +5,7 @@
  *   node tests/e2e/measure.ts            the panel, with the stand-in server
  *   node tests/e2e/measure.ts live       our script on the real pages of Bolt and v0, signed out, nothing is sent
  *
- * The numbers belong in README.md. The budgets are the ones of the brief.
+ * The numbers belong in HANDOFF.md. The budgets are the ones of the brief.
  */
 import { execFileSync } from 'node:child_process';
 import type { Browser } from '@playwright/test';
@@ -54,21 +54,36 @@ function ours(events: Event[], id: string, page: (event: Event) => boolean = () 
   return { total, longest, calls };
 }
 
+/** Loads a page and waits until five seconds after the button is there. */
+async function loaded(extension: Extension, browser: Browser, url: string) {
+  const page = await extension.context.newPage();
+  const events = await traced(browser, async () => {
+    await page.goto(url, { waitUntil: 'commit' });
+    await page.waitForFunction(() => document.querySelector<HTMLElement>('bedrock-button')?.style.visibility === 'visible', null, { timeout: 45_000 });
+    await wait(5000);
+  });
+  const starts = events.filter((e) => e.name === 'EvaluateScript' && e.args?.data?.url?.startsWith(`chrome-extension://${extension.id}/`)).length;
+  if (starts !== 1) throw new Error(`Our script started ${starts} times in ${url}, so its time says nothing`);
+  return { page, ...ours(events, extension.id) };
+}
+
 async function live() {
   const extension = await launch('.output/chrome-mv3', { channel: 'chrome' });
   const browser = extension.context.browser()!;
   try {
+    // Installing also puts the script into the pages that are open. A page that loads in that very moment gets it twice
+    await wait(2500);
     for (const url of ['https://bolt.new/', 'https://v0.app/']) {
-      const page = await extension.context.newPage();
-      const loading = await traced(browser, async () => {
-        await page.goto(url, { waitUntil: 'commit' });
-        await page.waitForFunction(() => document.querySelector<HTMLElement>('bedrock-button')?.style.visibility === 'visible', null, { timeout: 45_000 });
-      });
-      const load = ours(loading, extension.id);
-      line(`${new URL(url).host}: our script until the button is there`, `${ms(load.total)}, longest ${ms(load.longest)}`, '20 ms');
-      const after = ours(await traced(browser, () => wait(5000)), extension.id);
-      line(`${new URL(url).host}: our script in the five seconds after that`, `${ms(after.total)}, longest ${ms(after.longest)}`, 'with the line above');
+      const loads = [await loaded(extension, browser, url)];
+      while (loads.length < 3) {
+        await loads.at(-1)!.page.close();
+        loads.push(await loaded(extension, browser, url));
+      }
+      const all = (key: 'total' | 'longest') => `${ms(middle(loads.map((l) => l[key])))} (${loads.map((l) => l[key].toFixed(1)).join(', ')})`;
+      line(`${new URL(url).host}: our script while the page loads and 5 s more`, all('total'), '20 ms');
+      line(`${new URL(url).host}: its longest piece`, all('longest'), 'in the line above');
 
+      const { page } = loads.at(-1)!;
       await page.locator('[role="textbox"]:visible').first().click();
       await wait(1000);
       const words = `${PLANTS} and sends me a friendly note in the morning`;

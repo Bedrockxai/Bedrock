@@ -9,8 +9,9 @@ import { savePending, takePending } from '../storage/links';
 const reading = new Map<number, Promise<void>>();
 
 /** Opens the panel and gives it the text of the box. `read` may take a moment, opening may not. */
-export async function start(trigger: Trigger, windowId: number, read: () => Promise<Capture>): Promise<Opened> {
-  const opened = openPanel(trigger, windowId);
+export async function start(trigger: Trigger, tab: { tabId: number; windowId: number }, read: () => Promise<Capture>): Promise<Opened> {
+  const opened = openPanel(trigger, tab);
+  const { windowId } = tab;
   const work = read().then(async (capture) => {
     await savePending(capture);
     if (await offer(capture)) {

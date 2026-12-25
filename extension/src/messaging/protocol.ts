@@ -54,12 +54,19 @@ export const Capture = z.object({
 });
 export type Capture = z.infer<typeof Capture>;
 
+/** The parts of the session's storage that the panel uses. */
+export const SessionKey = z.enum(['session.draft', 'session.link']);
+
 const insert = { fieldId: id, expectedHash: hash, text: z.string().check(z.minLength(1), z.maxLength(MAX_TEXT)), force: z.boolean() };
 const undo = { fieldId: id, force: z.boolean() };
 
 export const Message = z.discriminatedUnion('type', [
   z.object({ type: z.literal('content/open'), ...envelope, captured: CapturedText }),
   z.object({ type: z.literal('content/fieldLost'), ...envelope, fieldId: id }),
+  /** The button's first question: may it be here? */
+  z.object({ type: z.literal('content/hello'), ...envelope }),
+  /** The person does not want the button on this site. */
+  z.object({ type: z.literal('content/hide'), ...envelope }),
   // Only from the website's connect page
   z.object({ type: z.literal('content/connect'), ...envelope, code, state }),
   z.object({ type: z.literal('content/cancelled'), ...envelope, state }),
@@ -72,12 +79,26 @@ export const Message = z.discriminatedUnion('type', [
   z.object({ type: z.literal('panel/getToken'), ...envelope, refused: z.optional(token) }),
   z.object({ type: z.literal('panel/signIn'), ...envelope }),
   z.object({ type: z.literal('panel/signOut'), ...envelope }),
+  /** The panel is writing for this box, or has stopped. */
+  z.object({ type: z.literal('panel/busy'), ...envelope, fieldId: id, busy: z.boolean() }),
+  /** Our page stands in a frame of a site and asks whether we have put it there. */
+  z.object({ type: z.literal('panel/drawer'), ...envelope, key: id }),
+  z.object({ type: z.literal('panel/close'), ...envelope }),
+  /**
+   * What our page in that frame cannot reach itself in Firefox (src/storage/items.ts). Without a value it reads, with null
+   * it deletes. Only these two: neither tokens nor the keys of drawers can be asked for.
+   */
+  z.object({ type: z.literal('panel/session'), ...envelope, key: SessionKey, value: z.optional(z.unknown()) }),
 
   z.object({ type: z.literal('bg/capture'), ...envelope }),
   z.object({ type: z.literal('bg/insert'), ...envelope, ...insert }),
   z.object({ type: z.literal('bg/undo'), ...envelope, ...undo }),
   z.object({ type: z.literal('bg/captured'), ...envelope, capture: Capture }),
   z.object({ type: z.literal('bg/fieldLost'), ...envelope, fieldId: id }),
+  z.object({ type: z.literal('bg/button'), ...envelope, hidden: z.boolean() }),
+  z.object({ type: z.literal('bg/busy'), ...envelope, fieldId: id, busy: z.boolean() }),
+  /** Null closes the drawer. */
+  z.object({ type: z.literal('bg/drawer'), ...envelope, key: z.nullable(id) }),
 ]);
 export type Message = z.infer<typeof Message>;
 export type MessageType = Message['type'];
@@ -97,8 +118,10 @@ const nothing = z.object({});
 
 /** What comes back for each message. Answers are checked as well. */
 export const Replies = {
-  'content/open': z.object({ opened: z.enum(['panel', 'window']) }),
+  'content/open': z.object({ opened: z.enum(['panel', 'drawer', 'window']) }),
   'content/fieldLost': nothing,
+  'content/hello': z.object({ hidden: z.boolean() }),
+  'content/hide': nothing,
   'content/connect': z.object({ ok: z.boolean() }),
   'content/cancelled': nothing,
   'panel/ready': z.object({ capture: z.nullable(Capture) }),
@@ -111,12 +134,21 @@ export const Replies = {
   'panel/signIn': z.object({ url: z.url() }),
   /** False: this device has forgotten the account, but the server could not be told. */
   'panel/signOut': z.object({ told: z.boolean() }),
+  'panel/busy': nothing,
+  /** Where the drawer is, and which windows are open. Null: we have not put it there. */
+  'panel/drawer': z.object({ place: z.nullable(z.object({ tabId: z.int(), windowId: z.int(), isPrivate: z.boolean(), windows: z.array(z.int()) })) }),
+  'panel/close': nothing,
+  'panel/session': z.object({ value: z.optional(z.unknown()) }),
   'bg/capture': z.object({ captured: z.nullable(CapturedText) }),
   'bg/insert': InsertResult,
   'bg/undo': InsertResult,
   /** Whether an open panel has taken it. */
   'bg/captured': z.object({ taken: z.boolean() }),
   'bg/fieldLost': nothing,
+  'bg/button': nothing,
+  'bg/busy': nothing,
+  /** The key of the drawer that is open now. Its frame has loaded, whatever is in it. */
+  'bg/drawer': z.object({ open: z.nullable(id) }),
 } satisfies Record<MessageType, z.ZodMiniType>;
 export type ReplyTo<T extends MessageType> = z.infer<(typeof Replies)[T]>;
 

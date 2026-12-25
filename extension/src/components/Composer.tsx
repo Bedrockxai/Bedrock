@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { ArrowUp } from 'lucide-react';
+import { takeFocus } from '../lib/focus';
 
 interface Props {
   /** For people who cannot see the hint in the box. */
@@ -43,7 +44,7 @@ export function Composer({ label, placeholder, value, limit, sendLabel, onChange
   // Before the first paint, so a letter typed right away is not lost
   useLayoutEffect(() => {
     if (!autoFocus) return;
-    own.current?.focus({ preventScroll: true });
+    takeFocus(own.current);
     own.current?.setSelectionRange(own.current.value.length, own.current.value.length);
   }, [autoFocus]);
 

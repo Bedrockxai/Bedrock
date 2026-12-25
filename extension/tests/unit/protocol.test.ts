@@ -26,6 +26,7 @@ describe('messages', () => {
     ['a code with characters that do not belong there', { ...messages['content/connect'], code: 'one time code <b>' }],
     ['a code that is too short to be one', { ...messages['content/connect'], code: 'abc' }],
     ['a state of another length', { ...messages['content/connect'], state: 's'.repeat(42) }],
+    ['a question for something else than drafts and links', { ...messages['panel/session'], key: 'session.token' }],
     ['an empty token', { ...messages['panel/getToken'], refused: '' }],
     ['a negative length', { ...messages['content/open'], captured: { ...captured, length: -1 } }],
   ])('refuses %s', (_, message) => {

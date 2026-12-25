@@ -1,5 +1,7 @@
 import type * as z from 'zod/mini';
 import { browser } from 'wxt/browser';
+import { SessionKey } from '../messaging/protocol';
+import { sendToExtension } from '../messaging/send';
 
 /** `session` is gone when the browser closes and cannot be read by scripts in pages. `local` stays. */
 export type Area = 'session' | 'local';
@@ -29,8 +31,30 @@ export function inTurn<T>(key: string, work: () => Promise<T>): Promise<T> {
   return next;
 }
 
+/**
+ * While our page stands in a frame of a web page, Firefox gives it only the rights of a script in that page. It has no
+ * storage of the session then, so the background reads and writes there for it.
+ */
+const byMessage = {
+  get: async (key: string): Promise<Record<string, unknown>> => ({ [key]: (await sendToExtension({ type: 'panel/session', key: SessionKey.parse(key) })).value }),
+  async set(values: Record<string, unknown>): Promise<void> {
+    for (const [key, value] of Object.entries(values)) await sendToExtension({ type: 'panel/session', key: SessionKey.parse(key), value });
+  },
+  async remove(key: string): Promise<void> {
+    await sendToExtension({ type: 'panel/session', key: SessionKey.parse(key), value: null });
+  },
+};
+
+/** The background's half of it. */
+export async function serveSession({ key, value }: { key: string; value?: unknown }): Promise<{ value?: unknown }> {
+  const { session } = browser.storage;
+  if (value === undefined) return { value: (await session.get(key))[key] };
+  await (value === null ? session.remove(key) : session.set({ [key]: value }));
+  return {};
+}
+
 export function item<T>(area: Area, key: string, schema: z.ZodMiniType<T>, fallback: () => T): Item<T> {
-  const store = browser.storage[area];
+  const store = browser.storage[area] ?? byMessage;
   const get = async (): Promise<T> => {
     const raw = (await store.get(key))[key];
     if (raw === undefined) return fallback();

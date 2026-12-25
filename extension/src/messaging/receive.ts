@@ -8,7 +8,7 @@ export interface Sender {
   id?: string;
   url?: string;
   frameId?: number;
-  tab?: { id?: number; windowId?: number; url?: string };
+  tab?: { id?: number; windowId?: number; url?: string; incognito?: boolean };
 }
 
 /** `undefined` at once means: this message is for another page of the extension. */
@@ -27,7 +27,7 @@ export function mayAsk(type: MessageType, sender: Sender, self: { id: string; ba
     if (own || sender.tab?.id === undefined || !sender.url) return false;
     if (type === 'content/connect' || type === 'content/cancelled') return isConnectPage(sender.url) && sender.frameId === 0;
     // Only the five sites have a button. Any page with our script may say that its box is gone.
-    return type === 'content/open' ? siteOf(sender.url) !== null && sender.frameId === 0 : true;
+    return type === 'content/fieldLost' || (siteOf(sender.url) !== null && sender.frameId === 0);
   }
   // The background has no tab. In Firefox and Chrome its address is one of our own, or not given.
   return sender.tab === undefined && (own || sender.url === undefined);

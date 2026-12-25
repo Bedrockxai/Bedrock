@@ -26,7 +26,7 @@ import { outside } from './outside';
 import { Panel, type Services } from './panel';
 import { home } from './state';
 import { createUi } from './ui';
-import type { AppParts, Host, Shared } from './useApp';
+import type { AppParts, Drawer, Host, Place, Shared } from './useApp';
 
 /** The text of the page is usually here faster than this, and then the first thing to see is the right screen. */
 const OPENING_MS = 150;
@@ -60,20 +60,19 @@ export async function bootSettings(): Promise<Shared> {
   return { panel: null, settings, account, ui: createUi(), outside, host: 'options' };
 }
 
-/** The browser window this panel belongs to. A small window of its own was opened for another one. */
-async function place(host: Host): Promise<{ windowId: number; isPrivate: boolean }> {
-  const own = await browser.windows.getCurrent();
+/** A small window of its own was opened for another one. The drawer cannot ask the browser, it is told (src/hosts/drawer.ts). */
+async function place(host: Host): Promise<Place> {
+  const [own, all] = await Promise.all([browser.windows.getCurrent(), browser.windows.getAll()]);
+  const windows = all.flatMap((w) => w.id ?? []);
   const opener = host === 'window' ? Number(new URLSearchParams(location.search).get('for')) : 0;
-  if (!opener) return { windowId: own.id ?? browser.windows.WINDOW_ID_NONE, isPrivate: own.incognito };
+  if (!opener) return { windowId: own.id ?? browser.windows.WINDOW_ID_NONE, isPrivate: own.incognito, windows };
   // It may be closed already
-  const theirs = await browser.windows.get(opener).catch(() => own);
-  return { windowId: opener, isPrivate: theirs.incognito };
+  return { windowId: opener, isPrivate: (all.find((w) => w.id === opener) ?? own).incognito, windows };
 }
 
 /** The draft of this window, ready to be shown. */
-async function lastDraft(area: Area, windowId: number): Promise<Pick<Draft, 'flow' | 'target'> | null> {
-  const open = (await browser.windows.getAll()).flatMap((w) => w.id ?? []);
-  const draft = await loadDraft(area, windowId, open);
+async function lastDraft(area: Area, { windowId, windows }: Place): Promise<Pick<Draft, 'flow' | 'target'> | null> {
+  const draft = await loadDraft(area, windowId, windows);
   if (!draft) return null;
   if (draft.windowId !== windowId) {
     await saveDraft(area, { ...draft, windowId });
@@ -84,12 +83,28 @@ async function lastDraft(area: Area, windowId: number): Promise<Pick<Draft, 'flo
   return { flow: resting(draft.flow), target };
 }
 
-export async function boot(host: Host): Promise<AppParts> {
-  const [settings, account, { windowId, isPrivate }] = await Promise.all([settingsStore(), accountStore(), place(host)]);
+/** The button in the page turns while a prompt is written for its box. Returns a function that ends that. */
+function tellPage(panel: Panel): () => void {
+  let told: string | null = null;
+  const tell = (fieldId: string | null) => {
+    if (fieldId === told) return;
+    for (const [id, busy] of [[told, false], [fieldId, true]] as const) if (id) sendToExtension({ type: 'panel/busy', fieldId: id, busy }).catch(report('The page was not told'));
+    told = fieldId;
+  };
+  panel.state.subscribe(() => {
+    const { flow, target } = panel.state.get();
+    tell(flow.screen === 'writing' || flow.screen === 'refining' ? (target?.fieldId ?? null) : null);
+  });
+  return () => tell(null);
+}
+
+export async function boot(host: Host, drawer?: Drawer): Promise<AppParts> {
+  const [settings, account, where] = await Promise.all([settingsStore(), accountStore(), drawer ?? place(host)]);
+  const { windowId, isPrivate } = where;
   followLook(settings);
   const ui = createUi();
   const area = (): Area => (isPrivate || !settings.get().keepDrafts ? 'session' : 'local');
-  const draft = await lastDraft(area(), windowId);
+  const draft = await lastDraft(area(), where);
 
   const client = createClient({ origin: API_ORIGIN, version: outside.version(), token: SIGN_IN ? askForToken : () => Promise.resolve(null), online: () => navigator.onLine });
   const services: Services = {
@@ -115,7 +130,8 @@ export async function boot(host: Host): Promise<AppParts> {
   // Before the background hears that this panel is open, so that nothing is said to an empty room
   listen({
     'bg/captured': ({ capture }) => {
-      if (capture.windowId !== windowId) return undefined;
+      // The sidebar serves its window, the drawer only its tab
+      if (drawer ? capture.tabId !== drawer.tabId : capture.windowId !== windowId) return undefined;
       take(capture);
       return { taken: true };
     },
@@ -136,7 +152,11 @@ export async function boot(host: Host): Promise<AppParts> {
     since = next;
   });
   const save = () => void panel.save();
-  addEventListener('pagehide', save);
+  const stopTelling = tellPage(panel);
+  addEventListener('pagehide', () => {
+    save();
+    stopTelling();
+  });
   document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && save());
 
   const opened = sendToExtension({ type: 'panel/ready', windowId }).then(({ capture }) => {
@@ -144,5 +164,5 @@ export async function boot(host: Host): Promise<AppParts> {
   });
   opened.catch(report('The background did not answer'));
   await Promise.race([opened.catch(() => undefined), wait(OPENING_MS)]);
-  return { panel, library: createLibrary(client), settings, account, ui, outside, host };
+  return { panel, library: createLibrary(client), settings, account, ui, outside, host, drawer };
 }

@@ -20,6 +20,18 @@ const RECORDED = readFileSync('tests/fixtures/api/prompt.sse', 'utf8');
 export const WRITTEN = (JSON.parse(RECORDED.split('\n').findLast((line) => line.includes('"done"'))?.slice(6) ?? '{}') as { promptText: string }).promptText.trim();
 const EVENTS = RECORDED.split('\n\n').filter(Boolean).map((event) => `${event}\n\n`);
 
+/** What an attacker could make an AI write. Each part would leave a mark if it ran. */
+export const HOSTILE = [
+  '# Title <img src=x onerror="window.ran=1">',
+  '<script>window.ran=2</script>',
+  '[press me](javascript:window.ran=3)',
+  '<svg onload="window.ran=4"><script>window.ran=5</script></svg>',
+  '<iframe srcdoc="<script>parent.ran=6</script>"></iframe>',
+  '![picture](https://example.org/picture.png)',
+  '```html\n<script>window.ran=7</script>\n```',
+  'The end.',
+].join('\n\n');
+
 export interface Seen {
   method: string;
   path: string;
@@ -61,6 +73,11 @@ async function write(res: ServerResponse, words: string) {
       res.write(`data: ${JSON.stringify({ token: i % 12 ? `word${i} ` : `\n\nParagraph ${i / 12}. ` })}\n\n`);
       await pause(20);
     }
+    return;
+  }
+  if (words.includes('[hostile]')) {
+    for (const token of HOSTILE.match(/[^]{1,7}/g) ?? []) res.write(`data: ${JSON.stringify({ token })}\n\n`);
+    res.end(`data: ${JSON.stringify({ done: true, promptText: HOSTILE })}\n\n`);
     return;
   }
   const end = words.includes('[cut]') || words.includes('[broken]') ? 400 : EVENTS.length;

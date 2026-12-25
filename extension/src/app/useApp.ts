@@ -11,6 +11,19 @@ import type { Ui } from './ui';
 /** Where the page is shown. In the drawer it stands inside a web page, so it shows less there. */
 export type Host = 'panel' | 'window' | 'drawer' | 'options';
 
+/** The window of the browser that a panel belongs to, and all that are open. */
+export interface Place {
+  windowId: number;
+  isPrivate: boolean;
+  windows: readonly number[];
+}
+
+/** What only the drawer has: the tab it stands in, and a way to close it. */
+export interface Drawer extends Place {
+  tabId: number;
+  close(): void;
+}
+
 export interface Shared {
   /** The settings page of the browser has none. */
   panel: Panel | null;
@@ -20,6 +33,7 @@ export interface Shared {
   ui: Ui;
   outside: Outside;
   host: Host;
+  drawer?: Drawer | undefined;
 }
 export interface AppParts extends Shared {
   panel: Panel;

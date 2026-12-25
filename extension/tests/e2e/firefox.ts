@@ -78,16 +78,20 @@ export class Firefox {
       // Lets the tests press the toolbar button and look at the sidebar
       env: { ...process.env, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: '1' },
     });
-    const socket = await this.reach();
-    const firefox = new Firefox(child, socket, profile);
-    await new Promise((done) => setTimeout(done, 50));
-    await firefox.send('WebDriver:NewSession', { capabilities: { alwaysMatch: { acceptInsecureCerts: true } } });
-    await firefox.send('Addon:Install', { path: resolve(extension), temporary: true });
-    return firefox;
+    try {
+      const firefox = new Firefox(child, await this.reach(), profile);
+      await new Promise((done) => setTimeout(done, 50));
+      await firefox.send('WebDriver:NewSession', { capabilities: { alwaysMatch: { acceptInsecureCerts: true } } });
+      await firefox.send('Addon:Install', { path: resolve(extension), temporary: true });
+      return firefox;
+    } catch (error) {
+      child.kill();
+      throw error;
+    }
   }
 
   private static async reach(): Promise<Socket> {
-    const end = Date.now() + 25_000;
+    const end = Date.now() + 60_000;
     while (Date.now() < end) {
       const socket = await new Promise<Socket | null>((done) => {
         const s = connect(PORT, '127.0.0.1');
@@ -192,6 +196,66 @@ export class Firefox {
     return opened<T>(await this.chrome(pass, asScript(fn), args));
   }
 
+  /** Runs in the drawer: our own page in a frame, inside a part of the web page that is closed to the site. */
+  async inDrawer<T>(fn: Code<T>, ...args: unknown[]): Promise<T> {
+    const pass = async (script: string, given: unknown[]) => {
+      interface Context { currentWindowGlobal: { documentURI: { spec: string }; getActor(name: string): { executeScript(script: string, args: unknown[], options: object): Promise<unknown> } } | null }
+      const { gBrowser } = window as unknown as { gBrowser: { selectedBrowser: { browsingContext: { getAllBrowsingContextsInSubtree(): Context[] } } } };
+      const all = gBrowser.selectedBrowser.browsingContext.getAllBrowsingContextsInSubtree();
+      const drawer = all.find((c) => c.currentWindowGlobal?.documentURI.spec.includes('/drawer.html'));
+      if (!drawer?.currentWindowGlobal) throw new Error('There is no drawer');
+      return drawer.currentWindowGlobal.getActor('MarionetteCommands').executeScript(script, given, { async: true, timeout: 30_000 });
+    };
+    return opened<T>(await this.chrome(pass, asScript(fn), args));
+  }
+
+  drawerText(): Promise<string> {
+    return this.inDrawer(() => document.body.innerText);
+  }
+
+  /** Waits until the drawer shows these words. */
+  async drawerShows(words: string) {
+    let last = '';
+    await this.until(async () => (last = await this.drawerText()).includes(words), `"${words}" in the drawer`).catch((error: Error) => {
+      throw new Error(`${error.message}. It shows: ${last.slice(0, 300)}`);
+    });
+  }
+
+  /** Clicks the button with this name in the drawer, where a person would. */
+  async clickInDrawer(name: string) {
+    const inside = await this.inDrawer(async (wanted: string) => {
+      const find = () => [...document.querySelectorAll('button')].find((e) => !e.disabled && (e.getAttribute('aria-label') ?? e.innerText).trim().split('\n')[0] === wanted);
+      for (let i = 0; i < 100 && !find(); i++) await new Promise((done) => setTimeout(done, 50));
+      const button = find();
+      if (!button) throw new Error(`No "${wanted}" in: ${document.body.innerText.slice(0, 300)}`);
+      button.scrollIntoView({ block: 'center' });
+      await Promise.allSettled(document.getAnimations().filter((a) => a.effect?.getComputedTiming().endTime !== Infinity).map((a) => a.finished));
+      const r = button.getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    }, name);
+    const outside = await this.run(() => {
+      const r = document.querySelector('bedrock-drawer')!.getBoundingClientRect();
+      return { x: r.x, y: r.y };
+    });
+    await this.clickAt(outside.x + inside.x, outside.y + inside.y);
+  }
+
+  /** Where our button in the page is, once it is there. */
+  async buttonAt(): Promise<{ x: number; y: number }> {
+    const at = () => {
+      const host = document.querySelector<HTMLElement>('bedrock-button');
+      const r = host?.getBoundingClientRect();
+      return host?.style.visibility === 'visible' && r ? { x: r.x, y: r.y } : null;
+    };
+    await this.until(async () => (await this.run(at)) !== null, 'the button in the page');
+    return (await this.run(at))!;
+  }
+
+  async pressButton() {
+    const { x, y } = await this.buttonAt();
+    await this.clickAt(x + 16, y + 16);
+  }
+
   /** Sends a message the way the panel does and returns the answer. In a tab, the test has to be in one of the extension's pages. */
   async ask<T>(message: object, from: 'sidebar' | 'tab' = 'sidebar'): Promise<T> {
     const send = async (json: string) => {
@@ -219,6 +283,29 @@ export class Firefox {
     await this.closeTab();
     await this.switchTo(page);
     return JSON.parse(answer) as T;
+  }
+
+  /** What was copied last. A Firefox without a window has a clipboard of its own, so nothing of the person's is read. */
+  clipboard(): Promise<string> {
+    return this.chrome(() => {
+      interface Transfer { init(context: null): void; addDataFlavor(flavor: string): void; getTransferData(flavor: string, out: { value?: { QueryInterface(type: unknown): { data: string } } }): void }
+      const { Components, Services } = globalThis as unknown as {
+        Components: { classes: Record<string, { createInstance(type: unknown): Transfer }>; interfaces: Record<string, unknown> };
+        Services: { clipboard: { getData(into: Transfer, which: number): void; kGlobalClipboard: number } };
+      };
+      const transfer = Components.classes['@mozilla.org/widget/transferable;1']!.createInstance(Components.interfaces.nsITransferable);
+      transfer.init(null);
+      transfer.addDataFlavor('text/plain');
+      Services.clipboard.getData(transfer, Services.clipboard.kGlobalClipboard);
+      const out: Parameters<Transfer['getTransferData']>[1] = {};
+      transfer.getTransferData('text/plain', out);
+      return out.value!.QueryInterface(Components.interfaces.nsISupportsString).data;
+    });
+  }
+
+  /** The addresses of all open tabs, also of those that could not be loaded. */
+  tabs(): Promise<string[]> {
+    return this.chrome(() => (window as unknown as { gBrowser: { browsers: { currentURI: { spec: string } }[] } }).gBrowser.browsers.map((b) => b.currentURI.spec));
   }
 
   /** Runs in the browser itself: toolbar, sidebar, tabs. */
@@ -253,10 +340,11 @@ export class Firefox {
     return this.chrome(() => (window as unknown as { SidebarController: { hide(): void } }).SidebarController.hide());
   }
 
-  /** Closes the sidebar and forgets drafts, settings and recent prompts. */
+  /** Closes the panel and forgets drafts, settings and recent prompts. */
   async forget() {
     // While it closes, it saves what it shows
     if (await this.sidebarOpen()) await this.closeSidebar();
+    if (await this.run(() => document.querySelector('bedrock-drawer') !== null)) await this.goto('about:blank');
     await this.openExtensionPage('/options.html');
     await this.run(async () => {
       const { browser } = globalThis as unknown as { browser: { storage: Record<'local' | 'session', { clear(): Promise<void> }> } };
@@ -277,12 +365,17 @@ export class Firefox {
     return this.until(async () => (await this.sidebarOpen()) && (await this.sidebarText()) !== '', 'the sidebar');
   }
 
-  /** The keys that the person presses now go to the sidebar. */
-  sidebarHasKeyboard(): Promise<boolean> {
+  /** Which page gets the keys that the person presses now. */
+  keyboardIn(): Promise<string> {
     return this.chrome(() => {
       const { focus } = (globalThis as unknown as { Services: { focus: { focusedContentBrowsingContext: { currentWindowGlobal: { documentURI: { spec: string } } } | null } } }).Services;
-      return focus.focusedContentBrowsingContext?.currentWindowGlobal.documentURI.spec.endsWith('/sidepanel.html') ?? false;
+      return focus.focusedContentBrowsingContext?.currentWindowGlobal.documentURI.spec ?? '';
     });
+  }
+
+  /** The keys that the person presses now go to the sidebar. */
+  async sidebarHasKeyboard(): Promise<boolean> {
+    return (await this.keyboardIn()).endsWith('/sidepanel.html');
   }
 
   sidebarWidth(width: number): Promise<void> {
@@ -374,7 +467,8 @@ export const test = base.extend<object, { firefox: Firefox; prefs: Record<string
       await use(firefox);
       await firefox.close();
     },
-    { scope: 'worker', timeout: 40_000 },
+    // On a busy machine the browser needs long to start and to close, and both count here
+    { scope: 'worker', timeout: 150_000 },
   ],
 });
 export { expect } from '@playwright/test';

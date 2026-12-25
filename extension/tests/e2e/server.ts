@@ -3,6 +3,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { extname, join, resolve } from 'node:path';
 import { CONNECT_PAGE, end } from './account.ts';
 import { answer, seen } from './api.ts';
+import { drawn } from './drawn.ts';
 
 /** Test pages and a stand-in for the Bedrock server. Only for tests, only on this machine. */
 export const PORT = 4599;
@@ -11,6 +12,13 @@ export const ORIGIN = `http://127.0.0.1:${PORT}`;
 const pages: Record<string, string> = {
   '/extension/connect': CONNECT_PAGE,
   '/plain': '<!doctype html><html lang="en"><title>Plain page</title><h1>Plain page</h1><p>Nothing to type in here.</p></html>',
+};
+/** What careful sites allow, for example `?strict`. */
+const CAREFUL: Record<string, Record<string, string>> = {
+  /** Nothing of others. */
+  strict: { 'Content-Security-Policy': "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src-attr 'unsafe-inline'" },
+  /** Only frames that agree to it themselves. Firefox makes an exception for pages of extensions. */
+  apart: { 'Cross-Origin-Embedder-Policy': 'require-corp', 'Cross-Origin-Opener-Policy': 'same-origin' },
 };
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css' };
 
@@ -28,13 +36,15 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     res.writeHead(204).end();
     return;
   }
-  const page = pages[pathname];
+  const drawing = /^\/site\/(\w+)\/(\w+)$/.exec(pathname);
+  const page = drawing ? drawn(`${drawing[1]}/${drawing[2]}`) : pages[pathname];
   if (page) {
-    res.writeHead(200, { 'Content-Type': TYPES['.html'] }).end(page);
+    res.writeHead(200, { 'Content-Type': TYPES['.html'], ...CAREFUL[address.search.slice(1)] }).end(page);
     return;
   }
   const root = resolve('tests/pages/dist');
-  const file = join(root, pathname);
+  // The same pages again, at an address that counts as one of the five sites in the build for tests
+  const file = join(root, pathname.replace(/^\/site\//, '/pages/'));
   if (file.startsWith(root) && existsSync(file) && extname(file)) {
     res.writeHead(200, { 'Content-Type': TYPES[extname(file)] ?? 'application/octet-stream' }).end(readFileSync(file));
     return;

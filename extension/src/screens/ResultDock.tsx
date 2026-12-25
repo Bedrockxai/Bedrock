@@ -69,7 +69,7 @@ export function ResultDock({ flow, deliver }: { flow: Flow; deliver: Deliver }) 
       <div className="flex flex-wrap gap-2">
         {canInsert ? (
           <>
-            <Button kind="main" className="flex-1" disabled={changing} onClick={() => void deliver.insert()}>
+            <Button kind="main" className="flex-1" disabled={changing} onClick={(e) => e.isTrusted && void deliver.insert()}>
               {en.result.insert(target.siteName)}
             </Button>
             <Button className="grow-0 max-[256px]:grow !px-5" icon={copyIcon} onClick={copy}>

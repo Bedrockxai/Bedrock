@@ -72,7 +72,7 @@ export default function Settings() {
       </Group>
 
       <Group title={words.sites} note={words.sitesNote}>
-        {SITES.map(({ id, name }) => (
+        {SITES.filter((site) => site.button).map(({ id, name }) => (
           <Toggle key={id} title={name} on={!values.hiddenSites.includes(id)} onChange={(on) => set({ hiddenSites: on ? values.hiddenSites.filter((s) => s !== id) : [...values.hiddenSites, id] })} />
         ))}
       </Group>

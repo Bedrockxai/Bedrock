@@ -6,18 +6,24 @@ import { sendToExtension } from '../messaging/send';
 import { clearLocal, deletePrompts, forgetPrompts } from '../storage/clear';
 import { recentPrompts, removeRecent } from '../storage/recent';
 
+/** A new tab. The drawer cannot ask Firefox for one, but every page may open one after a click. */
+async function openTab(url: string): Promise<void> {
+  if (typeof browser.tabs?.create === 'function') await browser.tabs.create({ url });
+  else window.open(url, '_blank', 'noopener');
+}
+
 /** Everything the screens want from the browser. They never call it themselves, so they can be tested without one. */
 export const outside = {
   version: (): string => browser.runtime.getManifest().version,
 
   /** A page of the Bedrock website, in a new tab. */
-  openWeb: (path: '/' | '/privacy' | '/terms' | '/pricing' | '/app/settings') => browser.tabs.create({ url: WEB_ORIGIN + path }),
-  openTab: (url: string) => browser.tabs.create({ url }),
+  openWeb: (path: '/' | '/privacy' | '/terms' | '/pricing' | '/app/settings') => openTab(WEB_ORIGIN + path),
+  openTab,
 
   /** Opens the page of the website where the person connects the extension to their account. */
   async signIn(): Promise<void> {
     const { url } = await sendToExtension({ type: 'panel/signIn' });
-    if (!(await toFront(url))) await browser.tabs.create({ url });
+    if (!(await toFront(url))) await openTab(url);
   },
   /** False: the account is gone from this device, but the server could not be told. */
   signOut: async (): Promise<boolean> => (await sendToExtension({ type: 'panel/signOut' })).told,
@@ -60,7 +66,7 @@ export const outside = {
   async changeShortcut(): Promise<void> {
     const open: unknown = Reflect.get(browser.commands ?? {}, 'openShortcutSettings');
     if (typeof open === 'function') await (open as () => Promise<void>)();
-    else await browser.tabs.create({ url: 'chrome://extensions/shortcuts' });
+    else await openTab('chrome://extensions/shortcuts');
   },
 
   /** The panel is the browser's sidebar. Firefox leaves the keyboard in the page when it opens one. */

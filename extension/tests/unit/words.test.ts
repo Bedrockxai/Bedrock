@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ErrorCode } from '../../src/api/errors';
 import { explain, explainRefusal } from '../../src/app/explain';
-import { en } from '../../src/strings/en';
+import { en, outer } from '../../src/strings/en';
 
 /** Every sentence a person can see. Functions get an example of what they are called with. */
 function* sentences(value: unknown, path = 'en'): Generator<[string, string]> {
@@ -9,7 +9,7 @@ function* sentences(value: unknown, path = 'en'): Generator<[string, string]> {
   else if (typeof value === 'function') yield [path, String((value as (...args: unknown[]) => unknown)(...(path.includes('.error.messages.') ? [{ waitMs: 2000, count: 5000, limit: 4000 }] : [3, 4])))];
   else if (value && typeof value === 'object') for (const [key, inner] of Object.entries(value)) yield* sentences(inner, `${path}.${key}`);
 }
-const all = [...sentences(en)];
+const all = [...sentences(en), ...sentences(outer, 'outer')];
 
 describe('the words of the panel', () => {
   it('follow the rules for public text', () => {

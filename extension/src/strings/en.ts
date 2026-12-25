@@ -10,10 +10,16 @@ const waiting = (ms: number): string => {
 };
 const number = (n: number): string => n.toLocaleString('en-US');
 
-export const en = {
+/** The words that stand in other pages and in the browser's own menu. Apart, so that a page does not have to load all the others. */
+export const outer = {
   name: 'Bedrock',
+  write: 'Write this with Bedrock',
+  hide: 'Hide on this site',
+};
+
+export const en = {
+  name: outer.name,
   menu: {
-    write: 'Write this with Bedrock',
     open: 'Menu',
     newPrompt: 'New prompt',
     recent: 'Recent prompts',

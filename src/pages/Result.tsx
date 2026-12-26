@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { RefinementInput } from '../components/ui/RefinementInput';
 import { ArrowLeftRight, Code2, Download, Copy, Check, PanelLeftOpen, PanelLeftClose, Undo2, Sparkles, Scissors, FileText, MessageSquare } from 'lucide-react';
 import { Panel, Group as PanelGroup, Separator as PanelResizeHandle } from 'react-resizable-panels';
-import ReactMarkdown from 'react-markdown';
+import { SafeMarkdown } from '../components/ui/SafeMarkdown';
 import { useState, useEffect, useRef, useMemo, type ReactNode } from 'react';
 import PixelCard from '../components/ui/PixelCard';
 import { EncryptedText } from '../components/ui/encrypted-text';
@@ -272,9 +272,6 @@ export default function Result() {
       (s) => headingText(s.heading).toLowerCase() === clean || s.heading.toLowerCase() === clean
     );
   };
-
-  const findAssumptionsSection = (): DocumentSection | undefined =>
-    docSections.find((s) => /assumptions?/i.test(headingText(s.heading)));
 
   const nodeText = (node: ReactNode): string => {
     if (typeof node === 'string' || typeof node === 'number') return String(node);
@@ -736,17 +733,15 @@ export default function Result() {
             </div>
           )}
 
-          {/* Assumptions list (D4) */}
+          {/* Assumptions list (D4): refines the whole prompt so every dependent section stays consistent */}
           <AssumptionsList
             assumptions={assumptions}
             isBusy={isRefining}
-            onChangeAssumption={(assumption, newValue) => {
-              const assumptionsSec = findAssumptionsSection();
-              return applyRefinement(
-                `Change this assumption: "${assumption.text}" -> use "${newValue}" instead, and update the text consistently.`,
-                { section: assumptionsSec?.heading }
-              );
-            }}
+            onChangeAssumption={(assumption, newValue) =>
+              applyRefinement(
+                `Change this decision across the entire prompt: instead of "${assumption.text}", use "${newValue}", and update every section that relies on it consistently.`
+              )
+            }
           />
 
           <div
@@ -754,14 +749,14 @@ export default function Result() {
               isRefining ? 'opacity-30' : 'opacity-100'
             }`}
           >
-            <ReactMarkdown
+            <SafeMarkdown
               components={{
                 h2: ({ children }) => renderSectionHeading('h2', children),
                 h3: ({ children }) => renderSectionHeading('h3', children),
               }}
             >
               {cleanDoc}
-            </ReactMarkdown>
+            </SafeMarkdown>
           </div>
 
           {!isDesktop && <RatingBar generationId={generationId} />}

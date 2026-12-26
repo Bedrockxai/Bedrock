@@ -30,7 +30,12 @@ import {
 import { checkDocument } from './promptChecks';
 import { PROMPT_VERSION } from './promptVersion';
 import { checkIdeaInput, type InputGateReason } from './inputGate';
-import { readMarker, type MarkerReason } from './contentRules';
+import {
+  findLineMarker,
+  findMarker,
+  readMarker,
+  type MarkerReason,
+} from './contentRules';
 import {
   getUseCaseProfile,
   classifyUseCase,
@@ -149,6 +154,7 @@ export interface SynthesisResult {
 
 export interface SynthesizeOptions {
   onToken?: (token: string) => void;
+  onStreamReset?: () => void;
   onPhase?: (phase: 'checking') => void;
   understanding?: Understanding;
   depth?: DepthChoice;
@@ -420,8 +426,12 @@ const KIND_TO_MARKER: Record<RefusalMarkerKind, RefusalMarkerName> = {
   no_change: 'BEDROCK_NO_CHANGE',
 };
 
-/** Same leading-wrapper pattern as contentRules.ts so streaming prefixes hold back anything readMarker can match. */
+/** Same leading-wrapper and line-opening rules as contentRules.ts so streaming prefixes stay in step with findMarker. */
 const STREAM_BEFORE_MARKER = /^\s*(?:```[a-z]*(?:\s|$))?[\s`*_"'#>]*/i;
+const LINE_DECORATION = /^[^\p{L}]*/u;
+const LONGER_WORD = /^_*[\p{L}\p{N}]/u;
+const ABOUT_THE_WORD = /^[`*_"')\]]*\s+(?:is|are|was|were|means|stands|refers)(?![\p{L}\p{N}])/u;
+const UNDECIDED = /^[`*_"')\]]*\s*[a-z]*\\?$/;
 const UPDATED_PROMPT_OPEN_TAG = '<updated_prompt>';
 const UPDATED_PROMPT_CLOSE_TAG = '</updated_prompt>';
 
@@ -434,29 +444,15 @@ function mapMarkerReason(
   return allowedMarkers.includes(KIND_TO_MARKER[kind]) ? kind : null;
 }
 
-/**
- * Reads a refusal marker from extracted tag/JSON text only when that value is a standalone marker
- * (single line, or single marker inside an optional code fence), never a multi-line user document.
- */
-function readIsolatedMarker(part: string): MarkerReason | null {
-  const trimmed = part.trim();
-  if (!trimmed) return null;
-  if (!trimmed.includes('\n')) return readMarker(trimmed);
-  const unfenced = trimmed
-    .replace(/^```[a-z]*[ \t]*\r?\n/i, '')
-    .replace(/\r?\n[ \t]*```$/i, '')
-    .trim();
-  return unfenced.includes('\n') ? null : readMarker(unfenced);
-}
-
 export function matchRefusalMarker(
   rawText: string,
-  allowedMarkers: readonly RefusalMarkerName[] = ['BEDROCK_NOT_ALLOWED', 'BEDROCK_NEEDS_SUPPORT', 'BEDROCK_NO_CHANGE']
+  allowedMarkers: readonly RefusalMarkerName[] = ['BEDROCK_NOT_ALLOWED', 'BEDROCK_NEEDS_SUPPORT', 'BEDROCK_NO_CHANGE'],
+  userText = ''
 ): RefusalMarkerKind | null {
   if (!rawText) return null;
   const clean = rawText.replace(/^\uFEFF/, '');
 
-  const direct = mapMarkerReason(readMarker(clean), allowedMarkers);
+  const direct = mapMarkerReason(findMarker(clean, userText), allowedMarkers);
   if (direct) return direct;
 
   // Desktop BYOK refine (and wrapped replies) may place the marker inside <updated_prompt>/<summary> tags or JSON.
@@ -476,7 +472,12 @@ export function matchRefusalMarker(
   }
 
   for (const part of candidates) {
-    const inside = mapMarkerReason(readIsolatedMarker(part), allowedMarkers);
+    const trimmedPart = part.trim();
+    if (!trimmedPart) continue;
+    const reason = trimmedPart.includes('\n')
+      ? findLineMarker(trimmedPart, userText)
+      : findMarker(trimmedPart, userText);
+    const inside = mapMarkerReason(reason, allowedMarkers);
     if (inside) return inside;
   }
 
@@ -502,109 +503,125 @@ export function buildMarkerApiError(kind: RefusalMarkerKind): ApiError {
   });
 }
 
-function stripTrailingPrefix(text: string, tag: string): string {
-  const lower = text.toLowerCase();
-  for (let len = Math.min(tag.length - 1, lower.length); len >= 1; len--) {
-    if (tag.startsWith(lower.slice(lower.length - len))) {
-      return text.slice(0, text.length - len);
-    }
-  }
-  return text;
+function unescaped(text: string): string {
+  return text.replace(/\\_/g, '_');
 }
 
-function couldStartOrMatchIsolated(
-  candidate: string,
-  allowedMarkers: readonly RefusalMarkerName[]
-): boolean {
-  if (mapMarkerReason(readIsolatedMarker(candidate), allowedMarkers) !== null) {
-    return true;
-  }
-  const rest = candidate.replace(STREAM_BEFORE_MARKER, '').toUpperCase();
-  if (allowedMarkers.some((m) => m.startsWith(rest))) return true;
-
-  const trimmed = candidate.trimStart();
-  const fenceOpen = trimmed.match(/^```[a-z]*[ \t]*\r?\n([\s\S]*)$/i);
-  if (!fenceOpen) return false;
-  const inner = fenceOpen[1];
-  const firstNl = inner.search(/\r?\n/);
-  if (firstNl < 0) {
-    return (
-      mapMarkerReason(readMarker(inner), allowedMarkers) !== null ||
-      allowedMarkers.some((m) => m.startsWith(inner.replace(STREAM_BEFORE_MARKER, '').toUpperCase()))
-    );
-  }
-  const line1 = inner.slice(0, firstNl);
-  const tail = inner.slice(firstNl).trim();
-  return (
-    mapMarkerReason(readMarker(line1), allowedMarkers) !== null &&
-    (tail === '' || tail === '`' || tail === '``' || tail === '```')
-  );
+function plainUpper(text: string): string {
+  return unescaped(text).toUpperCase();
 }
 
-function canBufferBecomeMarker(
-  rawBuffer: string,
-  allowedMarkers: readonly RefusalMarkerName[]
-): boolean {
-  if (allowedMarkers.length === 0) return false;
-  if (matchRefusalMarker(rawBuffer, allowedMarkers) !== null) return true;
+function openingMarker(line: string, names: readonly RefusalMarkerName[]) {
+  const rest = unescaped(line).replace(LINE_DECORATION, '');
+  const name = names.find((n) => rest.toUpperCase().startsWith(n));
+  return name ? { name, behind: rest.slice(name.length) } : null;
+}
 
-  const clean = rawBuffer.replace(/^\uFEFF/, '');
-  const rest = clean.replace(STREAM_BEFORE_MARKER, '').toUpperCase();
-  if (allowedMarkers.some((m) => m.startsWith(rest))) return true;
+function lineMarker(line: string, names: readonly RefusalMarkerName[]): RefusalMarkerKind | null {
+  const found = openingMarker(line, names);
+  if (!found || LONGER_WORD.test(found.behind) || ABOUT_THE_WORD.test(found.behind)) {
+    return null;
+  }
+  if (found.name === 'BEDROCK_NOT_ALLOWED') return 'not_allowed';
+  if (found.name === 'BEDROCK_NEEDS_SUPPORT') return 'needs_support';
+  return 'no_change';
+}
 
-  const trimmed = clean.trimStart();
-  if (
-    trimmed.length > 0 &&
-    trimmed.length < UPDATED_PROMPT_OPEN_TAG.length &&
-    UPDATED_PROMPT_OPEN_TAG.startsWith(trimmed.toLowerCase())
-  ) {
-    return true;
-  }
-  if (trimmed.toLowerCase().startsWith(UPDATED_PROMPT_OPEN_TAG)) {
-    const afterOpen = trimmed.slice(UPDATED_PROMPT_OPEN_TAG.length);
-    if (afterOpen.toLowerCase().includes(UPDATED_PROMPT_CLOSE_TAG)) {
-      return false;
-    }
-    const candidate = stripTrailingPrefix(afterOpen, UPDATED_PROMPT_CLOSE_TAG);
-    return couldStartOrMatchIsolated(candidate, allowedMarkers);
-  }
-  return false;
+function couldBecomeMarker(line: string, names: readonly RefusalMarkerName[]): boolean {
+  const found = openingMarker(line, names);
+  if (found) return UNDECIDED.test(found.behind);
+  const rest = plainUpper(line).replace(LINE_DECORATION, '').replace(/\\$/, '');
+  return names.some((name) => name.startsWith(rest));
 }
 
 /**
- * Buffers initial streaming chunks while the start (or leading <updated_prompt> tag) could still turn into
- * a Bedrock refusal marker recognized by matchRefusalMarker/readMarker. Once it diverges, flushes immediately.
+ * Buffers initial streaming chunks (or leading <updated_prompt> tag) and any line start that could become
+ * a Bedrock refusal marker recognized by matchRefusalMarker/findMarker. Once a line diverges, flushes immediately.
  */
 export function createMarkerStreamGuard(
   onToken: ((token: string) => void | Promise<void>) | undefined,
-  allowedMarkers: readonly RefusalMarkerName[] = ['BEDROCK_NOT_ALLOWED', 'BEDROCK_NEEDS_SUPPORT']
+  allowedMarkers: readonly RefusalMarkerName[] = ['BEDROCK_NOT_ALLOWED', 'BEDROCK_NEEDS_SUPPORT'],
+  userText = ''
 ) {
+  const plainUser = plainUpper(userText);
+  const foreignAllowed = allowedMarkers.filter((name) => !plainUser.includes(name));
   let buffer = '';
-  let passedThrough = false;
+  let started = false;
+  let lineStart = true;
+  let stoppedReason: RefusalMarkerKind | null = null;
 
   const push = async (chunk: string) => {
-    if (!chunk) return;
-    if (passedThrough) {
-      if (onToken) await onToken(chunk);
-      return;
-    }
+    if (!chunk || stoppedReason !== null) return;
     buffer += chunk;
-    if (!canBufferBecomeMarker(buffer, allowedMarkers)) {
-      passedThrough = true;
-      const out = buffer;
-      buffer = '';
-      if (onToken && out) await onToken(out);
+
+    if (!started) {
+      const clean = buffer.replace(/^\uFEFF/, '');
+      const trimmed = clean.trimStart();
+      if (
+        trimmed.length > 0 &&
+        trimmed.length < UPDATED_PROMPT_OPEN_TAG.length &&
+        UPDATED_PROMPT_OPEN_TAG.startsWith(trimmed.toLowerCase())
+      ) {
+        return;
+      }
+      if (trimmed.toLowerCase().startsWith(UPDATED_PROMPT_OPEN_TAG)) {
+        const afterOpen = trimmed.slice(UPDATED_PROMPT_OPEN_TAG.length);
+        const closeIdx = afterOpen.toLowerCase().indexOf(UPDATED_PROMPT_CLOSE_TAG);
+        if (closeIdx < 0) {
+          return;
+        }
+        const matchedTag = matchRefusalMarker(trimmed, allowedMarkers, userText);
+        if (matchedTag) {
+          stoppedReason = matchedTag;
+          buffer = '';
+          return;
+        }
+        started = true;
+      } else {
+        const rest = clean.replace(STREAM_BEFORE_MARKER, '').toUpperCase();
+        if (
+          allowedMarkers.some((m) => m.startsWith(rest)) ||
+          mapMarkerReason(readMarker(clean), allowedMarkers) !== null
+        ) {
+          return;
+        }
+        started = true;
+      }
     }
+
+    let out = '';
+    while (buffer) {
+      const end = buffer.indexOf('\n') + 1;
+      const line = end ? buffer.slice(0, end) : buffer;
+      if (lineStart) {
+        const waiting = !end && couldBecomeMarker(line, foreignAllowed);
+        const lineHit = !waiting ? lineMarker(line, foreignAllowed) : null;
+        if (lineHit) {
+          stoppedReason = lineHit;
+          buffer = '';
+          break;
+        }
+        if (waiting) break;
+      }
+      out += line;
+      buffer = buffer.slice(line.length);
+      lineStart = end > 0;
+    }
+
+    if (onToken && out) await onToken(out);
   };
 
   const finish = async (): Promise<RefusalMarkerKind | null> => {
-    if (!passedThrough) {
-      const matched = matchRefusalMarker(buffer, allowedMarkers);
+    if (stoppedReason !== null) {
+      buffer = '';
+      return stoppedReason;
+    }
+    if (buffer) {
+      const matched = matchRefusalMarker(buffer, allowedMarkers, userText);
       if (matched) {
         buffer = '';
         return matched;
       }
-      passedThrough = true;
       const out = buffer;
       buffer = '';
       if (onToken && out) await onToken(out);
@@ -1792,6 +1809,10 @@ export const synthesizePromptWithMeta = async (
             }
             if (json.error || (json.code && !json.done)) {
               streamFailure = buildServerErrorFromPayload(json, json.retryAfterSeconds ? 503 : 500);
+              if (isRefusalError(streamFailure)) {
+                accumulated = '';
+                options?.onStreamReset?.();
+              }
             }
           }
         }
@@ -1823,6 +1844,11 @@ export const synthesizePromptWithMeta = async (
           };
         }
         if (streamFailure) {
+          accumulated = '';
+          options?.onStreamReset?.();
+          if (isRefusalError(streamFailure)) {
+            throw streamFailure;
+          }
           serverError = streamFailure;
         }
       } else {
@@ -1882,7 +1908,19 @@ export const synthesizePromptWithMeta = async (
       throw needsDetailApiError(IDEA_GATE_MESSAGE, localGate.reason);
     }
     if (hasClientKey) {
-      const streamGuard = createMarkerStreamGuard(onToken, ['BEDROCK_NOT_ALLOWED', 'BEDROCK_NEEDS_SUPPORT']);
+      const userContext = [
+        idea.ideaText,
+        understoodText,
+        ...answers.map((a) => textOf(a)),
+        ...questions.map((q) => q.questionText),
+      ]
+        .filter(Boolean)
+        .join('\n');
+      const streamGuard = createMarkerStreamGuard(
+        onToken,
+        ['BEDROCK_NOT_ALLOWED', 'BEDROCK_NEEDS_SUPPORT'],
+        userContext
+      );
       const raw = await callClientAi(userPrompt, systemPrompt, {
         temperature: profile.temperature,
         onToken: onToken ? (token) => streamGuard.push(token) : undefined,
@@ -1893,8 +1931,10 @@ export const synthesizePromptWithMeta = async (
       });
       const markerAfterStream = await streamGuard.finish();
       const matchedMarker =
-        markerAfterStream || matchRefusalMarker(raw, ['BEDROCK_NOT_ALLOWED', 'BEDROCK_NEEDS_SUPPORT']);
+        markerAfterStream ||
+        matchRefusalMarker(raw, ['BEDROCK_NOT_ALLOWED', 'BEDROCK_NEEDS_SUPPORT'], userContext);
       if (matchedMarker) {
+        options?.onStreamReset?.();
         throw buildMarkerApiError(matchedMarker);
       }
 
@@ -2073,9 +2113,18 @@ export const refinePromptWithMeta = async (
 
     const userPrompt = `Current Prompt Document:\n${currentPrompt}${section ? `\n\nSECTION TO CHANGE:\n${section.heading}` : ''}${recentHistoryText}\n\nLatest User Feedback / Refinement Request:\n${followUp}`;
 
+    const refineUserContext = `${currentPrompt}\n${followUp}`;
     const runClientRefine = async (temperature: number): Promise<RefineResult | null> => {
-      const raw = await callClientAi(userPrompt, systemPrompt, { temperature, purpose: 'refine' });
-      const marker = matchRefusalMarker(raw, ['BEDROCK_NOT_ALLOWED', 'BEDROCK_NEEDS_SUPPORT', 'BEDROCK_NO_CHANGE']);
+      const raw = await callClientAi(userPrompt, systemPrompt, {
+        temperature,
+        purpose: 'refine',
+        userIdea: refineUserContext,
+      });
+      const marker = matchRefusalMarker(
+        raw,
+        ['BEDROCK_NOT_ALLOWED', 'BEDROCK_NEEDS_SUPPORT', 'BEDROCK_NO_CHANGE'],
+        refineUserContext
+      );
       if (marker) {
         throw buildMarkerApiError(marker);
       }

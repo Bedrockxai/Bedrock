@@ -1,9 +1,19 @@
-import { Link } from 'react-router-dom';
+import { useEffect } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import { PageTransition } from '../components/layout/PageTransition';
 import { Shield, ArrowLeft, Lock, Eye, FileText, CheckCircle2 } from 'lucide-react';
 
 export default function Privacy() {
   const lastUpdated = 'September 30, 2026';
+  const { hash } = useLocation();
+
+  useEffect(() => {
+    if (!hash) return;
+    const target = document.getElementById(hash.slice(1));
+    if (target) {
+      target.scrollIntoView({ behavior: 'auto', block: 'start' });
+    }
+  }, [hash]);
 
   return (
     <PageTransition>
@@ -158,7 +168,7 @@ export default function Privacy() {
                 <li><strong className="text-zinc-200">Clerk:</strong> Secure authentication, session tokens, and identity routing.</li>
                 <li><strong className="text-zinc-200">Neon (Serverless Postgres):</strong> Encrypted PostgreSQL database hosting for pipeline storage.</li>
                 <li><strong className="text-zinc-200">Vercel:</strong> Global CDN hosting and serverless edge deployment.</li>
-                <li><strong className="text-zinc-200">AI Model Providers:</strong> Groq, Google Cloud Vertex / Gemini, OpenRouter, and Hugging Face are queried strictly at your explicit instruction when you test or synthesize prompts.</li>
+                <li><strong className="text-zinc-200">AI Model Providers:</strong> Groq, Google Cloud Vertex / Gemini, and OpenRouter are queried strictly at your explicit instruction when you test or synthesize prompts.</li>
               </ul>
             </section>
 
@@ -192,11 +202,31 @@ export default function Privacy() {
               </p>
             </section>
 
-            {/* Section 7 */}
+            {/* Section 7 - Browser Extension */}
+            <section id="extension" className="scroll-mt-24 p-6 rounded-2xl bg-zinc-900/40 border border-white/[0.08]">
+              <h2 className="text-xl font-semibold text-white mb-4 flex items-center gap-2">
+                7. The Bedrock browser extension
+              </h2>
+              <p className="text-zinc-300 mb-3">
+                When you use the Bedrock browser extension, Bedrock reads a text box only when you ask for it using the Bedrock button, keyboard shortcut, toolbar button, or right-click menu. It never reads your conversations, your other browser tabs, or your browsing history, and it refuses fields for passwords, payment cards, and one-time codes.
+              </p>
+              <p className="text-zinc-300 mb-3">
+                Your idea, prompt type, clarifying questions and answers, finished prompt when you request a refinement, and the extension version are sent exclusively to{' '}
+                <span className="text-emerald-400">https://bedrockxai.com</span>. Bedrock is not told which website or page you are on, passes the text on to Groq, Google Gemini, or OpenRouter solely to write your prompt, does not store the prompt text in its database from signed-out extension requests, and counts requests by internet address only for rate and allowance enforcement.
+              </p>
+              <p className="text-zinc-300 mb-3">
+                Drafts, your recent 50 prompts (if enabled), and extension settings remain stored locally in your browser (unencrypted on your device) and can be cleared or switched off anytime in the extension&apos;s settings or by removing the extension. Nothing is sold, used for advertising, or tracked for analytics.
+              </p>
+              <p className="text-zinc-200 font-medium">
+                The use of information received from Google APIs will adhere to the Chrome Web Store User Data Policy, including the Limited Use requirements.
+              </p>
+            </section>
+
+            {/* Section 8 */}
             <section className="pt-6 border-t border-white/[0.08]">
               <h2 className="text-xl font-semibold text-white mb-4 flex items-center gap-2">
                 <FileText className="w-5 h-5 text-emerald-400" />
-                7. Contact Information
+                8. Contact Information
               </h2>
               <p className="text-zinc-400">
                 If you have any questions or feedback regarding this Privacy Policy or our security standards, please contact us:

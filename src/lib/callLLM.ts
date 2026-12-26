@@ -222,7 +222,7 @@ Do not converse. Output strictly the requested technical artifact. Adhere to neg
     aliases: ['llama-3.3-70b', 'llama-70b', 'groq-llama-70b'],
     notes: 'Excellent open-source workhorse; highly capable with 2 few-shots and clear architectural directives.',
     extraWording: `[ARCHITECTURAL PRECISION DIRECTIVE]
-- Ground all specifications in current, pinned engineering standards (React 19, Next.js 15 App Router, TypeScript 5.5+ strict).
+- Ground all specifications in current, pinned engineering standards (React 19, Next.js 16 App Router, TypeScript 5.5+ strict).
 - Provide complete, syntactically valid type definitions and actionable contracts.
 - Omit conversational preamble; deliver high-signal, production-ready specifications with zero placeholder comments.`,
   },
@@ -1072,11 +1072,16 @@ export async function callLLMWithMeta(
   let text = callResult.text;
   let providerUsed = callResult.providerUsed;
 
+  const markerContext = [options?.userIdea, prompt].filter(Boolean).join('\n');
   if (purpose === 'refine') {
-    const marker = matchRefusalMarker(text, ['BEDROCK_NOT_ALLOWED', 'BEDROCK_NEEDS_SUPPORT', 'BEDROCK_NO_CHANGE']);
+    const marker = matchRefusalMarker(
+      text,
+      ['BEDROCK_NOT_ALLOWED', 'BEDROCK_NEEDS_SUPPORT', 'BEDROCK_NO_CHANGE'],
+      markerContext
+    );
     if (marker) throw buildMarkerApiError(marker);
   } else if (purpose !== 'questions') {
-    const marker = matchRefusalMarker(text, ['BEDROCK_NOT_ALLOWED', 'BEDROCK_NEEDS_SUPPORT']);
+    const marker = matchRefusalMarker(text, ['BEDROCK_NOT_ALLOWED', 'BEDROCK_NEEDS_SUPPORT'], markerContext);
     if (marker) throw buildMarkerApiError(marker);
   }
 
@@ -1173,7 +1178,11 @@ export async function callLLMWithMeta(
             options
           );
 
-          const markerAfterRepair = matchRefusalMarker(retryRes.text, ['BEDROCK_NOT_ALLOWED', 'BEDROCK_NEEDS_SUPPORT']);
+          const markerAfterRepair = matchRefusalMarker(
+            retryRes.text,
+            ['BEDROCK_NOT_ALLOWED', 'BEDROCK_NEEDS_SUPPORT'],
+            markerContext
+          );
           if (markerAfterRepair) {
             throw buildMarkerApiError(markerAfterRepair);
           }

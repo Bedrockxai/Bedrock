@@ -45,21 +45,37 @@ export function readMarker(answer: string): MarkerReason | null {
   return null;
 }
 
-const LINE_DECORATION = /^[\s`*_"'#>~+\-.)\d]*/;
+/** Everything before the first letter: list numbers, quotes, brackets, heading and bold marks */
+const LINE_DECORATION = /^[^\p{L}]*/u;
 /** Some models escape the underscores, as Markdown allows */
-const plain = (text: string) => text.replace(/\\_/g, '_').toUpperCase();
+const unescaped = (text: string) => text.replace(/\\_/g, '_');
+const plain = (text: string) => unescaped(text).toUpperCase();
 const NAMES = Object.keys(MARKERS) as Array<keyof typeof MARKERS>;
 /** The markers that the user did not write: only these can be a refusal further down in an answer */
 const foreignMarkers = (userText: string) => NAMES.filter((name) => !plain(userText).includes(name));
 
-/** An explanation behind the marker, as in "BEDROCK_NOT_ALLOWED: I cannot help". "... is the name of a constant" is none. */
-const EXPLANATION = /^[\s`*_"'.!]*[:：\-–—]/;
+/** "BEDROCK_NOT_ALLOWED_EVER" is another word */
+const LONGER_WORD = /^_*[\p{L}\p{N}]/u;
+/** A sentence about the word, as in "BEDROCK_NOT_ALLOWED is the name of a constant". Small letters only: "Is ..." is a new sentence. */
+const ABOUT_THE_WORD = /^[`*_"')\]]*\s+(?:is|are|was|were|means|stands|refers)(?![\p{L}\p{N}])/u;
+/** What can still become one of the two above when a stream goes on */
+const UNDECIDED = /^[`*_"')\]]*\s*[a-z]*\\?$/;
 
-/** The marker that opens this line, alone or with an explanation (heading, list or bold marks do not count), or null. */
+/** The marker at the start of this line and what stands behind it. */
+function openingMarker(line: string, names: Array<keyof typeof MARKERS>) {
+  const rest = unescaped(line).replace(LINE_DECORATION, '');
+  const name = names.find((n) => rest.toUpperCase().startsWith(n));
+  return name ? { name, behind: rest.slice(name.length) } : null;
+}
+
+/**
+ * The marker that opens this line, or null. Whatever stands behind it (an explanation, a new sentence, a bracket), it is
+ * a refusal: a document has no reason to begin a line with a word that only Bedrock's own rules contain. In doubt a
+ * person in danger must see the helplines and not a code word.
+ */
 function lineMarker(line: string, names: Array<keyof typeof MARKERS>): MarkerReason | null {
-  const rest = plain(line).replace(LINE_DECORATION, '');
-  const name = names.find((n) => rest.startsWith(n) && (AFTER_MARKER.test(rest.slice(n.length)) || EXPLANATION.test(rest.slice(n.length))));
-  return name ? MARKERS[name] : null;
+  const found = openingMarker(line, names);
+  return found && !LONGER_WORD.test(found.behind) && !ABOUT_THE_WORD.test(found.behind) ? MARKERS[found.name] : null;
 }
 
 /** The first marker that opens a line and is no word of the user. */
@@ -96,9 +112,11 @@ export function createMarkerGuard(emit: (text: string) => void, userText = '') {
   let stopped = false;
 
   const couldBecomeMarker = (line: string) => {
-    const rest = plain(line).replace(LINE_DECORATION, '');
+    const found = openingMarker(line, names);
+    if (found) return UNDECIDED.test(found.behind);
     // A single "\\" at the end can be the first half of an escaped underscore
-    return names.some((name) => name.startsWith(rest.replace(/\\$/, '')) || (rest.startsWith(name) && AFTER_MARKER.test(rest.slice(name.length))));
+    const rest = plain(line).replace(LINE_DECORATION, '').replace(/\\$/, '');
+    return names.some((name) => name.startsWith(rest));
   };
 
   return {

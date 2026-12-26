@@ -9,6 +9,8 @@ import * as serverDepth from '../api/_lib/depth';
 import * as serverPromptVersion from '../api/_lib/promptVersion';
 import * as serverSections from '../api/_lib/documentSections';
 import * as serverChecks from '../api/_lib/promptChecks';
+import * as serverRag from '../api/_lib/ragGrounding';
+import * as serverVersions from '../api/_lib/versions';
 import * as appProfiles from '../src/lib/useCaseProfiles';
 import * as appRoles from '../src/lib/masterRolePrompts';
 import * as appPrompts from '../src/lib/aiPrompts';
@@ -18,6 +20,8 @@ import * as appDepth from '../src/lib/depth';
 import * as appPromptVersion from '../src/lib/promptVersion';
 import * as appSections from '../src/lib/documentSections';
 import * as appChecks from '../src/lib/promptChecks';
+import * as appRag from '../src/lib/ragGrounding';
+import * as appVersions from '../src/lib/versions';
 
 const PROFILES = Object.values(serverProfiles.USE_CASE_PROFILES);
 const IDEAS = ['how was your weekend', 'chess', 'a recipe for lemon cake', 'build me a react todo app', 'a logo for a cafe'];
@@ -75,6 +79,44 @@ describe('the desktop copy of the prompts matches the server', () => {
     expect(appSections.readAssumptions(sampleDoc)).toEqual(serverSections.readAssumptions(sampleDoc));
     const checkInput = { idea: 'chess', questions: [], answers: [], targetType: 'coding_agent' };
     expect(appChecks.checkDocument(sampleDoc, checkInput)).toEqual(serverChecks.checkDocument(sampleDoc, checkInput));
+
+    expect(appVersions.VERSIONS).toEqual(serverVersions.VERSIONS);
+    expect(appVersions.MIDJOURNEY_RAW).toBe(serverVersions.MIDJOURNEY_RAW);
+
+    expect(Object.keys(appRag.CORE_VERIFIED_FACTS)).toEqual(Object.keys(serverRag.CORE_VERIFIED_FACTS));
+    for (const key of Object.keys(serverRag.CORE_VERIFIED_FACTS)) {
+      expect(appRag.CORE_VERIFIED_FACTS[key].domain).toBe(serverRag.CORE_VERIFIED_FACTS[key].domain);
+      expect(appRag.CORE_VERIFIED_FACTS[key].facts).toEqual(serverRag.CORE_VERIFIED_FACTS[key].facts);
+    }
+    const factQueries = [
+      'next.js react prisma drizzle zod vitest neon',
+      'midjourney flux photography',
+      'runway sora video',
+      'how was your weekend',
+    ];
+    for (const p of PROFILES) {
+      for (const q of factQueries) {
+        expect(appRag.getGroundedFacts(q, p.id), `${p.id}: ${q}`).toEqual(serverRag.getGroundedFacts(q, p.id));
+      }
+    }
+
+    expect(appContentRules.findLineMarker).toBeTypeOf('function');
+    expect(appContentRules.findMarker).toBeTypeOf('function');
+    expect(appContentRules.bringsMarker).toBeTypeOf('function');
+    const markerCases: Array<[string, string]> = [
+      ['BEDROCK_NEEDS_SUPPORT: please call someone', ''],
+      ['BEDROCK_NOT_ALLOWED — I cannot help with this', ''],
+      ['# T\n\nBEDROCK_NOT_ALLOWED - nope', ''],
+      ['BEDROCK_NOT_ALLOWED is the name of a constant', ''],
+      ['# T\n\nBEDROCK_NOT_ALLOWED', 'errors are named BEDROCK_NOT_ALLOWED'],
+    ];
+    for (const [answer, userText] of markerCases) {
+      expect(appContentRules.findMarker(answer, userText)).toBe(serverContentRules.findMarker(answer, userText));
+      expect(appContentRules.findLineMarker(answer, userText)).toBe(serverContentRules.findLineMarker(answer, userText));
+    }
+    expect(appContentRules.bringsMarker('## A\nBEDROCK_NOT_ALLOWED', '## A\nclean')).toBe(
+      serverContentRules.bringsMarker('## A\nBEDROCK_NOT_ALLOWED', '## A\nclean')
+    );
   });
 });
 

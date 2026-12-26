@@ -5,6 +5,7 @@
  */
 
 import { buildQuestionPrompt, QUESTION_OUTPUT_FORMAT } from './questionPrompts';
+import { MIDJOURNEY_RAW, VERSIONS } from './versions';
 import {
   CODING_AGENT_MASTER_PROMPT,
   IMAGE_GENERATION_MASTER_PROMPT,
@@ -314,8 +315,8 @@ export const USE_CASE_PROFILES: Record<UseCaseProfileId, UseCaseProfile> = {
         questionText: 'What exact runtime & framework constraints must the coding agent follow?',
         questionType: 'single_select',
         options: [
-          'React 19 / TypeScript 5.5+ / Vite (Strict Mode)',
-          'Next.js 16 App Router + Server Actions + Drizzle ORM',
+          `${VERSIONS.react} / ${VERSIONS.typescript} / Vite (Strict Mode)`,
+          `${VERSIONS.next} App Router + Server Actions + Drizzle ORM`,
           'Node.js / Express / TypeScript REST Backend',
           'Python / FastAPI / Pydantic AI Agents',
           'Mobile (React Native Expo + TypeScript)',
@@ -383,7 +384,7 @@ export const USE_CASE_PROFILES: Record<UseCaseProfileId, UseCaseProfile> = {
     id: 'image_generation',
     name: 'Image Generation',
     tag: 'IMG',
-    description: 'Master image prompts for Midjourney v6.1, FLUX.1, DALL-E 3, and Stable Diffusion',
+    description: 'Master image prompts for Midjourney, FLUX, DALL-E / GPT image, and Stable Diffusion',
     temperature: 0.7,
     minWordCount: 250,
     synthesisPrompt: IMAGE_GENERATION_MASTER_PROMPT,
@@ -456,7 +457,7 @@ export const USE_CASE_PROFILES: Record<UseCaseProfileId, UseCaseProfile> = {
         inputIdea: 'Cyberpunk neon street market in Tokyo during rain at midnight with reflections',
         summary: 'Photorealistic cyberpunk alleyway with optical cinema lens details and Midjourney parameters',
         excerpt:
-          '# Cyberpunk Tokyo Alleyway - Visual Master Directive\n\n### Master Midjourney v6.1 Prompt\n`/imagine prompt: cinematic 35mm photograph of a narrow rain-slicked neon alleyway in Shinjuku Tokyo at 2 AM, glowing holographic street signage reflecting in puddles, steam rising from ramen stall vents, 8k resolution, Kodak CineStill 800T, photorealistic volumetric lighting --ar 16:9 --style raw --v 6.1`\n\n### Master FLUX.1 / DALL-E 3 Prompt\nA detailed cinematic wide shot of a futuristic Tokyo alleyway drenched in midnight rain...',
+          `# Cyberpunk Tokyo Alleyway - Visual Master Directive\n\n### Master Midjourney Prompt\n\`Cinematic 35mm photograph of a narrow rain-slicked neon alleyway in Shinjuku Tokyo at 2 AM, glowing holographic street signage reflecting in puddles, steam rising from ramen stall vents, 8k resolution, Kodak CineStill 800T --ar 16:9 ${MIDJOURNEY_RAW} --stylize 250\`\n\n### Master FLUX / DALL-E Prompt\nA detailed cinematic wide shot of a futuristic Tokyo alleyway drenched in midnight rain...`,
         clarifyingQuestions: [
           {
             id: 'film_stock',
@@ -621,7 +622,7 @@ export const USE_CASE_PROFILES: Record<UseCaseProfileId, UseCaseProfile> = {
         inputIdea: 'Complete redesign and Shopify Plus headless store build for an artisanal coffee roaster',
         summary: 'Executive Scope of Work with milestone deliverables, Sanity CMS integration, and acceptance criteria',
         excerpt:
-          '# Scope of Work: Headless Shopify Plus Redesign\n\n## Project Scope & Objectives\nArchitect a high-performance headless commerce frontend using Next.js 15, Shopify Storefront API, and Sanity CMS...\n\n## Deliverables Table\n| Milestone | Deliverable | Acceptance Criteria | Timeline |\n| P1 | Architecture RFC | Approved schema | Week 1 |',
+          `# Scope of Work: Headless Shopify Plus Redesign\n\n## Project Scope & Objectives\nArchitect a high-performance headless commerce frontend using ${VERSIONS.next}, Shopify Storefront API, and Sanity CMS...\n\n## Deliverables Table\n| Milestone | Deliverable | Acceptance Criteria | Timeline |\n| P1 | Architecture RFC | Approved schema | Week 1 |`,
         clarifyingQuestions: [],
       },
     ],
@@ -796,7 +797,7 @@ export const USE_CASE_PROFILES: Record<UseCaseProfileId, UseCaseProfile> = {
     id: 'video_generation',
     name: 'Cinematic AI Video',
     tag: 'VIDEO',
-    description: 'Runway Gen-3, Sora, and Luma prompt blocks with shot choreography and timeline storyboards',
+    description: 'Runway, Google Veo, Kling AI, and Luma Dream Machine prompt blocks with shot choreography and timeline storyboards',
     temperature: 0.7,
     minWordCount: 300,
     synthesisPrompt: VIDEO_GENERATION_MASTER_PROMPT,
@@ -810,7 +811,7 @@ export const USE_CASE_PROFILES: Record<UseCaseProfileId, UseCaseProfile> = {
     ],
     requiredStructuralMarkers: [
       '# ',
-      'Runway Gen-3',
+      'Runway',
       'Camera Movement',
       'Lighting',
       'Timeline Storyboard',
@@ -861,9 +862,9 @@ export const USE_CASE_PROFILES: Record<UseCaseProfileId, UseCaseProfile> = {
       {
         title: 'Deep Sea Bioluminescence Submersible',
         inputIdea: 'Deep sea exploration submersible discovering ancient bioluminescent ruins at ocean floor',
-        summary: 'Cinematic Runway Gen-3 prompt block with fluid camera movement, particle dynamics, and lighting',
+        summary: 'Cinematic Runway prompt block with fluid camera movement, particle dynamics, and lighting',
         excerpt:
-          '# Abyssal Leviathan: Cinematic AI Video Blueprint\n\n### Master Runway Gen-3 Prompt Block\n`[Cinematic slow dolly-in, 4k ultra-detailed]: A glowing research submersible slowly descends through ink-black deep ocean waters. Dual tungsten halogen headlights illuminate ancient carved obsidian pillars covered in pulsing cyan bioluminescent sea anemones...`\n\n### Timeline Storyboard\n| Time | Shot Type | Camera Vector | Lighting | Action |',
+          '# Abyssal Leviathan: Cinematic AI Video Blueprint\n\n### Master Runway Prompt Block\n`[Cinematic slow dolly-in, 4k ultra-detailed]: A glowing research submersible slowly descends through ink-black deep ocean waters. Dual tungsten halogen headlights illuminate ancient carved obsidian pillars covered in pulsing cyan bioluminescent sea anemones...`\n\n### Timeline Storyboard\n| Time | Shot Type | Camera Vector | Lighting | Action |',
         clarifyingQuestions: [],
       },
     ],
@@ -921,6 +922,21 @@ export function normalizeProfileId(input?: string): UseCaseProfileId {
     return 'writing';
   }
   return 'coding_agent';
+}
+
+const CANONICAL_PROFILE_IDS: Record<UseCaseProfileId, string> = {
+  coding_agent: 'coding-agent',
+  image_generation: 'image-prompt',
+  writing: 'writing',
+  freelance_brief: 'freelance-brief',
+  hackathon_pitch: 'pitch',
+  video_generation: 'video-generation',
+  no_code: 'no-code',
+};
+
+/** Our own canonical profile id (never raw untrusted client text), matching api/_lib/useCaseProfiles. */
+export function canonicalProfileId(targetType?: string): string {
+  return CANONICAL_PROFILE_IDS[normalizeProfileId(targetType)];
 }
 
 export function roleKey(targetType?: string): RoleKey {

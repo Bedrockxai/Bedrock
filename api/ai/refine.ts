@@ -24,7 +24,7 @@ import { changedSections, findNamedSection, findSection, replaceSection } from '
 import { inferRoleFromDocument, stripInternalChecklist } from '../_lib/validation.js';
 import { roleKey } from '../_lib/useCaseProfiles.js';
 import { INSTRUCTION_MESSAGE, recordRefusal, rejectedIdea, sendNeedsDetailError } from '../_lib/ideaGate.js';
-import { findLineMarker, findMarker, readMarker, type MarkerReason } from '../_lib/contentRules.js';
+import { findLineMarker, findMarker, type MarkerReason } from '../_lib/contentRules.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') {
@@ -116,7 +116,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const extracted = extractRefineResult(text, section ? '' : currentPrompt, instruction);
     // The marker inside the answer's own tags. At the start of a longer text it can be a word of the user's document.
     for (const part of [extracted.updatedMarkdown, extracted.summary]) {
-      const tagged = part.trim().includes('\n') ? findLineMarker(part, payload) : readMarker(part);
+      const tagged = part.trim().includes('\n') ? findLineMarker(part, payload) : findMarker(part, payload);
       if (tagged) return refuse(tagged, model, usage);
     }
     // Same clean-up as a synthesized document: never hand back Bedrock's internal self-audit checklist

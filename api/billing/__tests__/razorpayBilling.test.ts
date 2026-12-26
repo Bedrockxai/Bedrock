@@ -70,7 +70,7 @@ beforeEach(() => {
   h.state.user = { id: 'user_A', email: 'a@x.test', name: 'A', role: 'r', plan: 'Free Plan', subscriptionTier: 'free', isGuest: false };
   h.state.sqlCalls = [];
   h.state.securityEvents = [];
-  h.state.responder = () => [];
+  h.state.responder = () => [{ ready: true }]; // the database can store a payment
   h.state.razorpayOrdersCreate.mockReset().mockResolvedValue({ id: ORDER });
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
@@ -174,9 +174,24 @@ describe('POST /api/billing/create-order', () => {
     expect(r.body).toMatchObject({ tier: 'pro', amount: 170_000 });
   });
 
+  it.each([
+    ['says no', () => [{ ready: false }]],
+    ['says nothing', () => []],
+    ['does not know the column', () => { throw Object.assign(new Error('no column'), { code: '42703' }); }],
+    ['does not answer', () => { throw new Error('socket closed'); }],
+  ])('the database %s: 503 before Razorpay is called, nothing stored', async (_name, answer) => {
+    h.state.responder = (text) => (text.includes('has_column_privilege') ? answer() : []);
+    const r = await call(createOrder, 'POST', { tier: 'pro' });
+    expect([r.statusCode, r.body.code]).toEqual([503, 'BILLING_UNAVAILABLE']);
+    expect(r.body.message).toContain('Nothing was charged');
+    expect(h.state.razorpayOrdersCreate).not.toHaveBeenCalled();
+    expect(h.state.sqlCalls).toHaveLength(1);
+  });
+
   it('refuses the order (503) when it cannot be stored, so it can never be paid without a record', async () => {
     h.state.responder = (text) => {
       if (text.startsWith('INSERT INTO "PaymentRecord"')) throw Object.assign(new Error('db down'), { code: '08006' });
+      if (text.includes('has_column_privilege')) return [{ ready: true }];
       return [];
     };
     const r = await call(createOrder, 'POST', { tier: 'pro' });

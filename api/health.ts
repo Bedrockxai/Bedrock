@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { getDb } from './_lib/db.js';
 import { getRedisClient, enforceRateLimit } from './_lib/rateLimiter.js';
+import { billingReady } from './_lib/billing.js';
 
 /** A result is reused for this long per server instance, so a burst of checks costs one DB + Redis probe. */
 const HEALTH_CACHE_MS = 10_000;
@@ -14,6 +15,10 @@ interface HealthBody {
    * 'outdated' makes the check answer 503, so a monitor alerts on a deploy that ran ahead of its migration.
    */
   schema: { status: 'ok' | 'outdated' | 'unknown' };
+  /** Whether a payment could be stored with its end date. 'not_ready' answers 503; create-order refuses orders then. */
+  billing: { status: 'ready' | 'not_ready' };
+  /** Versions, run history and share links (migration 0021). Only reported: billing and saving work without them. */
+  branching: { status: 'ready' | 'not_ready' };
   redis: { status: 'connected' | 'error' | 'unconfigured' };
   /** First 7 characters of the deployed commit (Vercel sets it): tells you which version is live. Absent locally. */
   version?: string;
@@ -44,6 +49,21 @@ async function checkSchema(sql: ReturnType<typeof getDb>): Promise<HealthBody['s
     }
     console.error('[Health] Schema check failed:', err?.code || err?.message || err);
     return 'unknown';
+  }
+}
+
+/** db/PAGING.md `branching_ready`. Never an alert and never a 503. */
+async function branchingReady(sql: ReturnType<typeof getDb>): Promise<boolean> {
+  try {
+    const rows = (await sql`
+      SELECT COALESCE(has_table_privilege(current_user, to_regclass('public."WorkflowVersion"'), 'INSERT'), false)
+         AND COALESCE(has_table_privilege(current_user, to_regclass('public."WorkflowRun"'), 'INSERT'), false)
+         AND COALESCE(has_table_privilege(current_user, to_regclass('public."WorkflowShare"'), 'INSERT'), false) AS ready
+    `) as Array<{ ready: unknown }>;
+    return rows[0]?.ready === true;
+  } catch (err: any) {
+    console.warn('[Health] Branching check failed:', err?.code || 'unknown');
+    return false;
   }
 }
 
@@ -150,12 +170,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   let dbStatus: HealthBody['database']['status'] = 'error';
   let schemaStatus: HealthBody['schema']['status'] = 'unknown';
+  let billing = false;
+  let branching = false;
   try {
     const sql = getDb();
     const result = (await sql`SELECT 1 as alive`) as any[];
     if (Array.isArray(result) && result.length > 0) {
       dbStatus = 'connected';
-      schemaStatus = await checkSchema(sql);
+      [schemaStatus, billing, branching] = await Promise.all([checkSchema(sql), billingReady(sql), branchingReady(sql)]);
     }
   } catch (err: any) {
     console.error('[Health] Database check failed:', err);
@@ -178,10 +200,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const body: HealthBody = {
     // A configured Redis that fails stops every API route (rateLimiter.ts refuses instead of guessing), so it counts
     // as degraded too. Redis left out on purpose (local development) does not.
-    status: dbStatus === 'connected' && schemaStatus === 'ok' && redisStatus !== 'error' ? 'ok' : 'degraded',
+    status: dbStatus === 'connected' && schemaStatus === 'ok' && billing && redisStatus !== 'error' ? 'ok' : 'degraded',
     timestamp: new Date().toISOString(),
     database: { status: dbStatus },
     schema: { status: schemaStatus },
+    billing: { status: billing ? 'ready' : 'not_ready' },
+    branching: { status: branching ? 'ready' : 'not_ready' },
     redis: { status: redisStatus },
     ...(commit ? { version: commit } : {}),
   };

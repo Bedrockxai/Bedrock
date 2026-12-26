@@ -91,6 +91,29 @@ export function effectivePlan(
   };
 }
 
+/**
+ * Can this database store what a payment buys? db/PAGING.md `billing_ready`: asks for the rights and changes nothing.
+ * Without the right to CHANGE `plan_expires_at` a customer would be charged and stay on the free plan. An error (also a
+ * missing column or table) is "no": then nothing may be charged.
+ */
+export async function billingReady(sql: Sql): Promise<boolean> {
+  try {
+    const rows = (await sql`
+      SELECT has_column_privilege(current_user, '"User"', 'plan_expires_at', 'SELECT')
+         AND has_column_privilege(current_user, '"User"', 'plan_expires_at', 'UPDATE')
+         AND has_column_privilege(current_user, '"User"', 'subscription_tier', 'UPDATE')
+         AND has_column_privilege(current_user, '"User"', 'plan', 'UPDATE')
+         AND has_table_privilege(current_user, '"PaymentRecord"', 'INSERT')
+         AND has_table_privilege(current_user, '"PaymentRecord"', 'UPDATE') AS ready
+    `) as Array<{ ready: unknown }>;
+    if (rows[0]?.ready === true) return true;
+    billingAlert('BILLING_NOT_READY', { reason: 'missing_rights', action: 'run node db/migrate.mjs up, then roles' });
+  } catch (err) {
+    billingAlert('BILLING_NOT_READY', { reason: 'check_failed', dbCode: String((err as { code?: unknown } | null)?.code ?? 'unknown') });
+  }
+  return false;
+}
+
 /** One structured line per event an operator must look at, easy to search for and to alert on in Vercel > Logs. */
 export function billingAlert(event: string, details: Record<string, string | number | boolean | null | undefined>): void {
   // `alert` and `at` last, so a detail can never overwrite them

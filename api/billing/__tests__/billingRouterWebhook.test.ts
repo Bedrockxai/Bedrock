@@ -98,7 +98,7 @@ beforeEach(() => {
   h.state.sqlCalls = [];
   h.state.events = [];
   h.state.authThrows = false;
-  h.state.responder = () => [];
+  h.state.responder = (text) => (text.includes('has_column_privilege') ? [{ ready: true }] : []);
   h.state.ordersCreate.mockReset().mockResolvedValue({ id: 'order_Abc123Def456' });
   mail.send.mockClear();
   mail.waitUntil.mockClear();
@@ -134,7 +134,7 @@ describe('create-order: every failure is { success: false, error, code }', () =>
     await vi.advanceTimersByTimeAsync(RAZORPAY_TIMEOUT_MS + 1);
     const r = await pending;
     expectEnvelope(r, 504, 'BILLING_GATEWAY_TIMEOUT');
-    expect(h.state.sqlCalls).toHaveLength(0); // no order row for an order we never received
+    expect(h.state.sqlCalls.filter((c) => !c.text.includes('has_column_privilege'))).toHaveLength(0); // no order row for an order we never received
   });
 
   it.each([
@@ -148,7 +148,7 @@ describe('create-order: every failure is { success: false, error, code }', () =>
     const r = await call(createOrder, 'POST', { tier: 'pro' });
     expectEnvelope(r, 502, 'BILLING_ORDER_FAILED');
     expect(JSON.stringify(r.body)).not.toMatch(/status code|socket|DROP/);
-    expect(h.state.sqlCalls).toHaveLength(0);
+    expect(h.state.sqlCalls.filter((c) => !c.text.includes('has_column_privilege'))).toHaveLength(0);
   });
 
   it('an unexpected throw anywhere still answers JSON (500 BILLING_INTERNAL_ERROR)', async () => {

@@ -836,14 +836,14 @@ describe('GET /api/health', () => {
 
     // 503, so uptime monitors (they read the HTTP status) raise an alert; it was 200 with "degraded" in the body
     expect(res.statusCode).toBe(503);
-    expect(Object.keys(res.body).sort()).toEqual(['database', 'redis', 'schema', 'status', 'timestamp']);
+    expect(Object.keys(res.body).sort()).toEqual(['billing', 'branching', 'database', 'redis', 'schema', 'status', 'timestamp']);
     expect(res.body).toMatchObject({ status: 'degraded', database: { status: 'error' }, redis: { status: 'connected' } });
     expect(JSON.stringify(res.body)).not.toContain('neondb_owner');
   });
 
   it('a failing Redis is degraded (503) too, because it stops the API; Redis left out is not', async () => {
     const health = await loadHealth();
-    h.state.responder = () => [{ alive: 1 }];
+    h.state.responder = () => [{ alive: 1, ready: true }];
     h.state.redis = { ping: vi.fn(async () => { throw new Error('ECONNREFUSED upstash-host:6379'); }) };
     const down = mockRes();
     await health(mockReq('GET'), down);
@@ -862,7 +862,7 @@ describe('GET /api/health', () => {
   it('says which version is live (first 7 characters of the deployed commit), and nothing when Vercel sets none', async () => {
     try {
       vi.stubEnv('VERCEL_GIT_COMMIT_SHA', '4f2a9c81d0e5b7a3c6d1f8e2b9a04c7d5e3f1a2b');
-      h.state.responder = () => [{ alive: 1 }];
+      h.state.responder = () => [{ alive: 1, ready: true }];
       const health = await loadHealth();
       const res = mockRes();
       await health(mockReq('GET'), res);
@@ -888,7 +888,7 @@ describe('GET /api/health', () => {
 
   it('answers ok with database and Redis connected, in the shape the k6 test and monitors read (no "services" wrapper)', async () => {
     const health = await loadHealth();
-    h.state.responder = () => [{ alive: 1 }];
+    h.state.responder = () => [{ alive: 1, ready: true }];
     h.state.redis = { ping: vi.fn(async () => 'PONG') };
     const res = mockRes();
     await health(mockReq('GET'), res);
@@ -906,8 +906,8 @@ describe('GET /api/health', () => {
     for (const code of ['42703', '42501', '42P01']) {
       const fresh = await loadHealth();
       h.state.responder = (text: string) => {
-        if (text.includes('plan_expires_at')) throw Object.assign(new Error('column "plan_expires_at" does not exist'), { code });
-        return [{ alive: 1 }];
+        if (text.includes('u.plan_expires_at')) throw Object.assign(new Error('column "plan_expires_at" does not exist'), { code });
+        return [{ alive: 1, ready: true }];
       };
       const res = mockRes();
       await fresh(mockReq('GET'), res);
@@ -917,27 +917,46 @@ describe('GET /api/health', () => {
     }
     // the check reads zero rows: it never loads user data
     const ok = await loadHealth();
-    h.state.responder = () => [{ alive: 1 }];
+    h.state.responder = () => [{ alive: 1, ready: true }];
     const res = mockRes();
     await ok(mockReq('GET'), res);
     expect(res.body.schema).toEqual({ status: 'ok' });
-    expect(h.state.calls.at(-1)?.text).toMatch(/LIMIT 0/);
+    expect(h.state.calls.find((c) => c.text.includes('u.plan_expires_at'))?.text).toMatch(/LIMIT 0/);
     void health;
+  });
+
+  it('a payment that could not be stored is 503; missing Branching tables are only reported', async () => {
+    const notReady = (part: string, answer: () => unknown) => (text: string) => (text.includes(part) ? answer() : [{ alive: 1, ready: true }]);
+    const fail = () => { throw Object.assign(new Error('column "plan_expires_at" does not exist'), { code: '42703' }); };
+    for (const answer of [() => [{ ready: false }], () => [], fail]) {
+      h.state.responder = notReady('has_column_privilege', answer);
+      const res = mockRes();
+      await (await loadHealth())(mockReq('GET'), res);
+      expect(res.statusCode).toBe(503);
+      expect(res.body).toMatchObject({ status: 'degraded', schema: { status: 'ok' }, billing: { status: 'not_ready' }, branching: { status: 'ready' } });
+      expect(JSON.stringify(res.body)).not.toContain('plan_expires_at');
+
+      h.state.responder = notReady('to_regclass', answer);
+      const branching = mockRes();
+      await (await loadHealth())(mockReq('GET'), branching);
+      expect(branching.statusCode).toBe(200);
+      expect(branching.body).toMatchObject({ status: 'ok', billing: { status: 'ready' }, branching: { status: 'not_ready' } });
+    }
   });
 
   it('reuses one result for 10 seconds', async () => {
     const health = await loadHealth();
-    h.state.responder = () => [{ alive: 1 }];
+    h.state.responder = () => [{ alive: 1, ready: true }];
     vi.useFakeTimers();
     await health(mockReq('GET'), mockRes());
     await health(mockReq('GET'), mockRes());
-    // one probe = "SELECT 1" + the schema check (2 queries)
-    expect(h.state.calls).toHaveLength(2);
+    // one probe = "SELECT 1" + schema, billing and Branching (4 queries)
+    expect(h.state.calls).toHaveLength(4);
 
     vi.advanceTimersByTime(10_001);
     const res = mockRes();
     await health(mockReq('GET'), res);
-    expect(h.state.calls).toHaveLength(4);
+    expect(h.state.calls).toHaveLength(8);
     expect(res.body).toMatchObject({ status: 'ok', database: { status: 'connected' }, redis: { status: 'unconfigured' } });
   });
 });

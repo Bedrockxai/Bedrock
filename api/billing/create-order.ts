@@ -7,6 +7,7 @@ import { enforceRateLimit, getClientIp } from '../_lib/rateLimiter.js';
 import {
   normalizePaidTier,
   planAmount,
+  billingReady,
   billingError,
   billingTestModeBlocked,
   withTimeout,
@@ -99,6 +100,17 @@ async function createOrder(req: VercelRequest, res: VercelResponse) {
   if (billingTestModeBlocked(keyId)) {
     console.error('[Billing] Production is configured with a Razorpay TEST key: refusing orders (set live keys, or BILLING_ALLOW_TEST_MODE=true for a test run).');
     return billingError(res, 503, 'BILLING_TEST_MODE', 'Payments are not available right now', 'Payments are not available right now. Please try again later.');
+  }
+
+  // Before Razorpay is called: a payment that could not be stored must not be possible
+  let ready = false;
+  try {
+    ready = await billingReady(getDb());
+  } catch (err: any) {
+    console.error('[Billing] No database connection:', err?.code || err?.message || err);
+  }
+  if (!ready) {
+    return billingError(res, 503, 'BILLING_UNAVAILABLE', 'Payments are not available right now', 'The payment could not be started. Nothing was charged. Please try again in a moment.');
   }
 
   // Our own receipt id: never taken from the request (Razorpay allows 40 characters)

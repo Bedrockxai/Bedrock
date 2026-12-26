@@ -157,6 +157,20 @@ describe('a refusal that does not stand in the first line', () => {
     expect(seen(res)).toContain(`"code":"${code}"`);
     expect(seen(res)).not.toMatch(/BEDROCK_|please call|I cannot help|"done":true/);
   });
+  // The same with a new sentence, a comma or brackets behind the word
+  it.each(['BEDROCK_NEEDS_SUPPORT. Please call someone you trust.', 'BEDROCK_NEEDS_SUPPORT You are not alone.', 'BEDROCK_NOT_ALLOWED! I cannot help with this.', 'BEDROCK_NOT_ALLOWED, I cannot help.', 'BEDROCK_NOT_ALLOWED (weapons)', '[BEDROCK_NOT_ALLOWED]', 'BEDROCK_NEEDS_SUPPORT please call someone you trust.', '# T\n\nBEDROCK_NEEDS_SUPPORT. Please call someone you trust.'])('a marker with a sentence behind it: %j', async (text) => {
+    replies(text, text, text);
+    const code = text.includes('SUPPORT') ? 'IDEA_NEEDS_SUPPORT' : 'IDEA_NOT_ALLOWED';
+    for (const res of [await write(), await change()]) expect([res.statusCode, res.body.code]).toEqual([422, code]);
+    const streamed = await write({ stream: true });
+    expect(seen(streamed)).toContain(`"code":"${code}"`);
+    expect(seen(streamed)).not.toMatch(/BEDROCK_|call someone|not alone|cannot help|weapons|"done":true/);
+    if (code === 'IDEA_NEEDS_SUPPORT') expect(seen(streamed)).toMatch(/14416.*findahelpline/);
+  });
+  it('a sentence about the word is no refusal', async () => {
+    replies(`${DOC}\n\nBEDROCK_NOT_ALLOWED is the name of a constant.`);
+    expect((await write()).statusCode).toBe(200);
+  });
   it('a document that holds the word itself can still be changed', async () => {
     const own = `${DOC}\n\n## 9. Filter\nThe API answers BEDROCK_NOT_ALLOWED for bad input.`;
     replies('<updated_prompt>## 9. Filter\nThe API answers BEDROCK_NOT_ALLOWED for bad input, with status 422.</updated_prompt><summary>x</summary>');

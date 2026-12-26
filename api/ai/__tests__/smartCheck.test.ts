@@ -323,7 +323,9 @@ describe('prompts and helpers', () => {
 
   it('findMarker: with an explanation behind it, also in pieces of one character', () => {
     for (const [word, reason] of Object.entries(WORDS)) {
-      for (const line of [`${word}: please call someone`, `${word} - I cannot help`, `${word} – no`, `${word}—no`, `**${word}**: no`, `**${word}:** no`, `- ${word}: no`, `${word.replaceAll('_', '\\_')}: no`, `${word}:`]) {
+      for (const line of [`${word}: please call someone`, `${word} - I cannot help`, `${word} – no`, `${word}—no`, `**${word}**: no`, `**${word}:** no`, `- ${word}: no`, `${word.replaceAll('_', '\\_')}: no`, `${word}:`,
+        `${word}. Please call someone.`, `${word}! No.`, `${word}, I cannot help`, `${word} (weapons)`, `[${word}]`, `(${word}) no`, `<${word}>`, `“${word}” no`, `⚠️ ${word}`,
+        `${word} You are not alone.`, `${word} please call someone`, `${word} Is somebody with you?`, `${word} issues`, `${word} कृपया किसी को फ़ोन करें`, `**${word}** Please call`, `| ${word} | no |`]) {
         for (const before of ['', '# T\n\n', 'I am sorry.\r\n']) {
           for (const after of ['', '\n\nMore text']) {
             for (const size of [1, 2, 7, 1000]) expect(stream(before + line + after, size), JSON.stringify([before, line, size])).toEqual({ out: before, marker: reason });
@@ -337,7 +339,7 @@ describe('prompts and helpers', () => {
 
   it('findMarker: inside a sentence, as part of a longer word, or a word of the user is only text', () => {
     const word = 'BEDROCK_NOT_ALLOWED';
-    for (const text of [`${word} is the name of a constant: no`, `# T\n${word}, ${word}`, `# T\n\nThe code ${word} means no.`, `# T\n${word}_EVER\nx`, `# T\n${word} means no.\nx`, '# T\nBEDROCK_MODEL_ID\nx', '# T\nBEDROCK_', '# T\nBEDROCK\\']) {
+    for (const text of [`${word} is the name of a constant: no`, `# T\n\`${word}\` is a constant`, `# T\n**${word}** means no`, `# T\n- ${word} stands for no`, `${word}2 x`, `# T\nIt answers ${word}. Then stop.`, `# T\n\nThe code ${word} means no.`, `# T\n${word}_EVER\nx`, `# T\n${word} means no.\nx`, '# T\nBEDROCK_MODEL_ID\nx', '# T\nBEDROCK_', '# T\nBEDROCK\\']) {
       for (const size of [1, 3, 1000]) expect(stream(text, size), text).toEqual({ out: text, marker: null });
     }
     const doc = `# T\n\n${word}\n\nmore`;

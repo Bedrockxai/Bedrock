@@ -426,11 +426,12 @@ const KIND_TO_MARKER: Record<RefusalMarkerKind, RefusalMarkerName> = {
   no_change: 'BEDROCK_NO_CHANGE',
 };
 
-/** Same leading-wrapper pattern as contentRules.ts so streaming prefixes hold back anything readMarker can match. */
+/** Same leading-wrapper and line-opening rules as contentRules.ts so streaming prefixes stay in step with findMarker. */
 const STREAM_BEFORE_MARKER = /^\s*(?:```[a-z]*(?:\s|$))?[\s`*_"'#>]*/i;
-const STREAM_LINE_DECORATION = /^[\s`*_"'#>~+\-.)\d]*/;
-const STREAM_AFTER_MARKER = /^[ \t\r`*_"'.!]*(?:\n|$)/;
-const STREAM_EXPLANATION = /^[\s`*_"'.!]*[:：\-–—]/;
+const LINE_DECORATION = /^[^\p{L}]*/u;
+const LONGER_WORD = /^_*[\p{L}\p{N}]/u;
+const ABOUT_THE_WORD = /^[`*_"')\]]*\s+(?:is|are|was|were|means|stands|refers)(?![\p{L}\p{N}])/u;
+const UNDECIDED = /^[`*_"')\]]*\s*[a-z]*\\?$/;
 const UPDATED_PROMPT_OPEN_TAG = '<updated_prompt>';
 const UPDATED_PROMPT_CLOSE_TAG = '</updated_prompt>';
 
@@ -502,35 +503,35 @@ export function buildMarkerApiError(kind: RefusalMarkerKind): ApiError {
   });
 }
 
+function unescaped(text: string): string {
+  return text.replace(/\\_/g, '_');
+}
+
 function plainUpper(text: string): string {
-  return text.replace(/\\_/g, '_').toUpperCase();
+  return unescaped(text).toUpperCase();
 }
 
-function matchLineCandidate(
-  line: string,
-  names: readonly RefusalMarkerName[]
-): RefusalMarkerKind | null {
-  const rest = plainUpper(line).replace(STREAM_LINE_DECORATION, '');
-  for (const name of names) {
-    if (!rest.startsWith(name)) continue;
-    const after = rest.slice(name.length);
-    if (STREAM_AFTER_MARKER.test(after) || STREAM_EXPLANATION.test(after)) {
-      if (name === 'BEDROCK_NOT_ALLOWED') return 'not_allowed';
-      if (name === 'BEDROCK_NEEDS_SUPPORT') return 'needs_support';
-      return 'no_change';
-    }
+function openingMarker(line: string, names: readonly RefusalMarkerName[]) {
+  const rest = unescaped(line).replace(LINE_DECORATION, '');
+  const name = names.find((n) => rest.toUpperCase().startsWith(n));
+  return name ? { name, behind: rest.slice(name.length) } : null;
+}
+
+function lineMarker(line: string, names: readonly RefusalMarkerName[]): RefusalMarkerKind | null {
+  const found = openingMarker(line, names);
+  if (!found || LONGER_WORD.test(found.behind) || ABOUT_THE_WORD.test(found.behind)) {
+    return null;
   }
-  return null;
+  if (found.name === 'BEDROCK_NOT_ALLOWED') return 'not_allowed';
+  if (found.name === 'BEDROCK_NEEDS_SUPPORT') return 'needs_support';
+  return 'no_change';
 }
 
-function couldLineBecomeMarker(line: string, names: readonly RefusalMarkerName[]): boolean {
-  const rest = plainUpper(line).replace(STREAM_LINE_DECORATION, '');
-  const withoutTrailingSlash = rest.replace(/\\$/, '');
-  return names.some(
-    (name) =>
-      name.startsWith(withoutTrailingSlash) ||
-      (rest.startsWith(name) && STREAM_AFTER_MARKER.test(rest.slice(name.length)))
-  );
+function couldBecomeMarker(line: string, names: readonly RefusalMarkerName[]): boolean {
+  const found = openingMarker(line, names);
+  if (found) return UNDECIDED.test(found.behind);
+  const rest = plainUpper(line).replace(LINE_DECORATION, '').replace(/\\$/, '');
+  return names.some((name) => name.startsWith(rest));
 }
 
 /**
@@ -593,8 +594,8 @@ export function createMarkerStreamGuard(
       const end = buffer.indexOf('\n') + 1;
       const line = end ? buffer.slice(0, end) : buffer;
       if (lineStart) {
-        const waiting = !end && couldLineBecomeMarker(line, foreignAllowed);
-        const lineHit = !waiting ? matchLineCandidate(line, foreignAllowed) : null;
+        const waiting = !end && couldBecomeMarker(line, foreignAllowed);
+        const lineHit = !waiting ? lineMarker(line, foreignAllowed) : null;
         if (lineHit) {
           stoppedReason = lineHit;
           buffer = '';

@@ -871,6 +871,7 @@ describe('readMarker-backed matchRefusalMarker and stream guard parity (desktop 
       '**BEDROCK_NOT_ALLOWED.**\nCannot write that.',
       '```\nBEDROCK_NOT_ALLOWED\n```',
       '```markdown\n**BEDROCK_NOT_ALLOWED.**\n```',
+      '**BEDROCK_NOT_ALLOWED** Guide\nDetails follow.',
       '# BEDROCK_NOT_ALLOWED.\n\nSorry',
       '<updated_prompt>BEDROCK_NOT_ALLOWED</updated_prompt><summary>Refused</summary>',
       '<updated_prompt>\n```\n**BEDROCK_NOT_ALLOWED.**\n```\n</updated_prompt>',
@@ -906,7 +907,7 @@ describe('readMarker-backed matchRefusalMarker and stream guard parity (desktop 
       '**Role**\nBuild the app.',
       '```ts\nconst x = 1;\n```',
       'BEDROCK_NOT_ALLOWED is a constant.\n# Prompt',
-      '**BEDROCK_NOT_ALLOWED** Guide\nDetails follow.',
+      '**BEDROCK_NOT_ALLOWED** is a constant.\nDetails follow.',
       '<div class="hero">Hello</div>',
     ];
     for (const doc of safeSamples) {

@@ -30,8 +30,9 @@ The most likely attackers are a script in a page we work on, another website, an
 | Something in the extension talks to another server | One host in a whole run, from the first press to the changed prompt, recorded outside of the browser | `security.e2e.ts` |
 | The page's address or title leaves the browser | No. The server is not even told on which site the person is | `security.e2e.ts`, `flows.e2e.ts` |
 | The text of the box is read before the person asks for it | No. While a person types nothing is sent, stored or worked out. The script only looks whether the box is empty | `button-use.e2e.ts` |
-| Putting a prompt in sends the message | 0 sent forms, 0 Enter keys, 0 messages, in four kinds of editors and on the live pages of Bolt and v0 | `insert.e2e.ts`, `docs/TEST_MATRIX.md` |
-| A password, a card number or a one-time code is read | Refused, also when the person has clicked into it | `fields.unit.ts` |
+| Putting a prompt in sends the message | 0 sent forms, 0 Enter keys, 0 messages, in four kinds of editors and on the live pages of Bolt and v0. **With two texts that are nearly the same it did send.** Fixed, see below | `insert.e2e.ts`, `never-sends.e2e.ts`, `security-attacks.e2e.ts`, `docs/TEST_MATRIX.md` |
+| A password, a card number, a one-time code, a key, a recovery phrase or the number of an account is read | Refused, also when the person has clicked into it. It goes by the name of the box and the label next to it, so a box without a telling name is not noticed | `fields.unit.ts`, `security-attacks.unit.ts` |
+| Text of an ordinary page leaves the browser before the person has seen it in the panel | Only with the menu line, where the person points at the box. The shortcut and the toolbar button show it first | `open.e2e.ts` in both browsers, `security-attacks.e2e.ts` |
 | Another box is filled than the one that was read | The box has a random number that only its own page knows. Another page, a new page in the same tab or a changed text: the person is asked, or offered to copy | `runtime.unit.ts`, `flows.e2e.ts` |
 | Code from outside gets into the panel | The browser's rules for our pages allow only files of the package. No `eval`, no key, no source map and no other address in the built files | `manifest.unit.ts`, `scripts/check-bundle.mjs` |
 | A new permission comes in unnoticed | A test compares the four packages with a saved list | `manifest.unit.ts` |
@@ -43,6 +44,14 @@ The most likely attackers are a script in a page we work on, another website, an
 2. **The drawer's own page got the whole browser interface wrong in Firefox.** It has fewer rights there than our other pages. It now gets its place and its draft from the background, and only after its key was accepted.
 3. **Vite 8.3.5 had a critical hole** (GHSA-p4f5-76q4-ffq7, only for development servers that are open to the network, which ours is not). Updated to 8.3.8.
 4. **The package for Firefox declared more data than is sent**: sign-in data, although signing in is off, and usage data, which the extension never collects. Now it declares only the text of the chosen box. Sign-in data comes back into the list together with the sign-in itself.
+
+## The review by the Security agent
+
+On 2026-12-26 the Security agent tried to break the extension. Three points had to be fixed:
+
+1. **Insert could send the person's message.** ProseMirror compares the old text with the new one. When nothing but a line break is new, it takes that for a press of Enter, and in a chat Enter sends. It happened with Insert, Change, Insert. My own test showed that Undo could do it as well. Now the old text is taken out first, in a step of its own, and when it does not go, nothing is typed. 325 pairs of texts that are close to each other, in two kinds of editor, in Chromium and Firefox, with Insert, a second Insert and Undo: nothing is sent.
+2. **Text could leave the browser unseen.** The shortcut asked right away on every page, also about a guessed box when the person was in none, and boxes for keys and recovery phrases were not known as secret. Now the shortcut shows the text first on ordinary pages, a guess is never asked about at once, and the list of names is longer.
+3. **The messages of the commits** had a line that Atharva does not want. They were written again. The files did not change.
 
 ## What is left
 

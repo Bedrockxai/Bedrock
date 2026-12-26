@@ -21,12 +21,12 @@ Measured on 2026-12-25 on Atharva's laptop with `node tests/e2e/measure.ts` and 
 
 | What | Result | Budget |
 |---|---|---|
-| Script in the page, zipped | 20.1 KB | 25 KB |
+| Script in the page, zipped | 20.5 KB | 25 KB |
 | Its work while Bolt loads, until 5 seconds after the button is there | 17 ms, the middle of three loads (17.0, 22.2, 16.6) | 20 ms |
 | The same on v0 | 15 ms, the middle of three loads (12.6, 15.0, 40.0) | 20 ms |
 | Its work for each key the person types | 0.1 to 0.2 ms, no listener on keys | nothing |
 | Panel, first load, zipped | 107.7 KB | 180 KB |
-| Whole package, zipped | 379 KB | 2 MB |
+| Whole package, zipped | 380 KB | 2 MB |
 | From the press to the panel, and to a box that can be used | 109 ms (the first time after the browser starts: 315 ms) | 300 and 600 ms |
 | Longest piece of work while a prompt is written | 22 ms | 50 ms |
 | Memory of the panel after 10 prompts | 92 MB, of which 6 MB are ours | 120 MB |
@@ -37,19 +37,20 @@ A single load can go over the 20 ms. When the page has changed right before our 
 
 ## Done
 
-- Phase 0 (`697a38d`): `docs/DISCOVERY.md`, `docs/ADR-001-sign-in.md`, `docs/BACKEND_REQUESTS.md`
-- Phase 1 (`2795c8b`): project, four builds, icons, permission test, bundle and size checks, browser tests in Chromium and Firefox
-- Phase 2 (`5571a91`, `3340aef`): messages, stored values, opening the panel, reading, inserting, undo
-- Phase 3 (`b8f5476`, `1dfc4b4`, `69079d9`, `a1a89a1`, `9743a02`, `35cec52`, `b19e6fd`): the flow, the server client, drafts and recent prompts, all screens, `docs/screens` with the app next to the extension. 532 unit tests, 75 browser tests
-- Phase 4 (`9db04c7`, `e8b06d8`, `a1ad735`, `dc38b9f`, `093e6d3`): signing in, tokens, the account in the settings, the prompts in the account, tests with recorded answers of the real server, one real prompt. 623 unit tests, 89 browser tests
-- Phase 5 (`3311dcc`, `2124208`, `38858bd`, `ccd1486`, `120d034`, `fbc30a9`, `a0d0dce`, `ec2bbea`, `a2bb026`, `09aae3c`, and `1c65338` for Vite): the button on the five sites, the drawer for Firefox, small pastes, limits for the Markdown reader, the check build, the live check of Bolt and v0, the test matrix and the security review. 833 unit tests, 121 browser tests
-- Phase 6 (`2371191`, `fe41265`, `92d5b48`, `efbe6ba`, `3d39c3e`, `2ba88d4`): a third of the work in the page while it loads, everything with the keyboard, contrast themes, text that starts on the right, long prompts drawn in small steps, measuring speed and memory, only the middle of the panel scrolls. `docs/REVIEWER_NOTES.md`. 912 unit tests, 157 browser tests
-- Phase 7 (`382dd2b`, `f32e489`, `fb115cb`, `fa0c813` and the commit with this line): pictures and texts for the stores, licences in the packages, one command that makes the packages, the workflow, test names that do not get in the way of the website, `CHANGELOG.md`, a section in the README of the repository. 912 unit tests, 158 browser tests
+- Phase 0 (`f24918e`): `docs/DISCOVERY.md`, `docs/ADR-001-sign-in.md`, `docs/BACKEND_REQUESTS.md`
+- Phase 1 (`4f80bd3`): project, four builds, icons, permission test, bundle and size checks, browser tests in Chromium and Firefox
+- Phase 2 (`4b431d7`, `268d20b`): messages, stored values, opening the panel, reading, inserting, undo
+- Phase 3 (`820a3f2`, `2dd5ea5`, `b827308`, `981334c`, `fa6184c`, `d86aa89`, `4224a76`): the flow, the server client, drafts and recent prompts, all screens, `docs/screens` with the app next to the extension. 532 unit tests, 75 browser tests
+- Phase 4 (`1a9cc73`, `2ac2e92`, `adce996`, `3eb5ebe`, `21212aa`): signing in, tokens, the account in the settings, the prompts in the account, tests with recorded answers of the real server, one real prompt. 623 unit tests, 89 browser tests
+- Phase 5 (`f42fb5b`, `e733e97`, `f51289e`, `70e251c`, `b3636de`, `8a68f09`, `ad7924f`, `f0c0754`, `b48a66e`, `3617bb1`, and `27344a8` for Vite): the button on the five sites, the drawer for Firefox, small pastes, limits for the Markdown reader, the check build, the live check of Bolt and v0, the test matrix and the security review. 833 unit tests, 121 browser tests
+- Phase 6 (`0883cda`, `ddf0a98`, `62f3ecc`, `07bca9b`, `ae6161a`, `014645c`): a third of the work in the page while it loads, everything with the keyboard, contrast themes, text that starts on the right, long prompts drawn in small steps, measuring speed and memory, only the middle of the panel scrolls. `docs/REVIEWER_NOTES.md`. 912 unit tests, 157 browser tests
+- Phase 7 (`406f92d`, `3771f7e`, `778fb3c`, `f65ec45` and the commit with this line): pictures and texts for the stores, licences in the packages, one command that makes the packages, the workflow, test names that do not get in the way of the website, `CHANGELOG.md`, a section in the README of the repository. 912 unit tests, 158 browser tests
+- Security review (`9b462d1`, `f1e18df` and the commit with this line; OPEN-0217): Insert and Undo take the old text out first, so ProseMirror never takes a new line break for a press of Enter. On ordinary pages the shortcut only shows the text. More boxes for secrets are refused. No text that is asked about at once comes from a guessed box. The two test files of the Security agent are `security-attacks.*`, the wide test in both browsers is `never-sends.e2e.ts`. 955 unit tests, 172 browser tests
 
 ## Open
 
 1. ChatGPT, Claude and Lovable on their live pages. Atharva runs the check build once in their own browser (`docs/TEST_MATRIX.md`, "Trying a site yourself"). Then: put the drawings from the report into `tests/fixtures/sites`, fill in the matrix, and fix what the report shows. A site that does not work well gets `button: false` in `src/sites/hosts.ts`. The shortcut, the menu and the toolbar button stay.
-2. **For the Security agent:** please review `docs/SECURITY_REVIEW.md`. Its last section names the five places to look at first.
+2. **For the Security agent:** please check the fixes of your points 1 to 3 (`docs/SECURITY_REVIEW.md`, "The review by the Security agent"). Your point 4 is open: a link in a prompt shows only its text, also when it leads to another host than the text says.
 3. The Android app's Markdown reader (`src/lib/markdown.ts`) has no limits. A prompt with thousands of the same sign, or a heading with thousands of spaces, stops it (`docs/SECURITY_REVIEW.md`, "What I changed"). For the Mobile agent. The extension has limits around its copy (`src/lib/reader.ts`).
 4. Signing in with the real website. Blocked by EXT-REQ-01 (server and website). When it is live: build with `WXT_SIGN_IN=on`, run `tests/e2e/chromium/account.e2e.ts` against it, change `signIn` in `wxt.config.ts`, the manifest test and `docs/PRIVACY.md`.
 5. The first run of `.github/workflows/extension.yml`. It cannot run before the branch is on GitHub, and it is the first time that Safari's part is compiled. Look at the job `packages` first: it shows whether a build on Linux gives the same files.
@@ -74,7 +75,7 @@ See `docs/DISCOVERY.md`, section 5. Since then:
 | An error code for everything | One more, for a server that cannot be reached at all, and a screen of its own for ideas the server refuses | The server really answers in these ways, and the app shows them the same way |
 | **Continue** and **Start over** after closing in the middle | **Keep this** as well | The part that arrived may be enough, and writing again uses up the allowance |
 | **Not sure** about an idea that changed | **Ask new questions?** with **Replace answers** and **Keep my answers** | Answers must not be lost without asking. Both ways use the new wording |
-| Toolbar button starts the questions everywhere | Only on the five sites. On other pages it opens the panel with the text in the box | On an unknown page the largest box may be the wrong one. The shortcut and the menu line do start the questions |
+| Toolbar button starts the questions everywhere | Only on the five sites. On other pages it opens the panel with the text in the box | On an unknown page the largest box may be the wrong one. The shortcut did start the questions until the security review, and does the same as the button now. Only the menu line still asks right away, because there the person points at the box |
 | **Share anonymous usage** | Not built | No server address takes such events. EXT-REQ-06 asks the server to count requests from the extension instead |
 | **Keep drafts** off keeps the old ones | It asks, and then deletes them | Otherwise the switch would promise something that is not true |
 | Questions may take 30 seconds | 60 seconds | The server waits 20 seconds for one AI provider before it asks the next, and works for up to 50. The one real run took 22 seconds. Giving up earlier would use up the allowance twice |
@@ -127,12 +128,21 @@ The differences that can be seen are in `docs/screens/README.md`, with pictures.
 | 2026-12-25 | ChatGPT, Claude and Lovable are not opened by a script | They ask automatic browsers whether a person is there. Getting around that is not mine to do. A person tries them with the check build instead, without giving anybody a password |
 | 2026-12-25 | The three sites keep their button until somebody has looked | The button measures the page and stays away where it would cover something. The release steps start with the check build |
 | 2026-12-25 | Tests are called `.unit.ts` and `.e2e.ts` | The website's CI runs `vitest run api` and `vitest run tests/security` in the whole repository. With the usual names it would run ours too, and they need packages that the website does not have |
-| 2026-12-25 | One line in an old commit was changed, so the commits from `ec2bbea` on have new hashes | An invented value in a test looked like a real key to the website's secret scanner, which reads the whole history and would have blocked the merge. The branch had never left this computer. The old commits are kept here under `refs/backup/agent-extension-before-key`. Do not push that |
+| 2026-12-25 | One line in an old commit was changed, so the commits from `f0c0754` on have new hashes | An invented value in a test looked like a real key to the website's secret scanner, which reads the whole history and would have blocked the merge. The branch had never left this computer. The old commits are kept here under `refs/backup/agent-extension-before-key`. Do not push that |
 | 2026-12-25 | The licences of React, Zod, Lucide, WXT and Tailwind are in the packages (`public/licenses.txt`) | MIT and ISC ask for that, and the build throws the comments away. A test notices a new version |
 | 2026-12-25 | The pictures for the stores show Bolt | It is one of the two sites that let an automatic browser in, and it can be used without an account, so nobody's data is in the picture |
 | 2026-12-25 | The short text in the stores names the five sites | The brief has two texts, one for the package with the names and one for the listing without. Chrome and Edge show the one from the package, so there can only be one. They allow names of products when they help people. The text without names is ready in `docs/STORE_LISTING.md` |
 | 2026-12-26 | The Firefox of the tests is told not to start with Windows (`tests/e2e/firefox.ts`) | Mozilla switches that on for new profiles, and every test run has a new one. After a restart the test copy opened by itself on Atharva's computer |
+| 2026-12-26 | Before a text is typed into an editor, the old one is taken out in a step of its own. If it does not go, nothing is typed | ProseMirror compares old and new. When only a line break was new, it ran the page's Enter action and sent the message. Undo could do it too. Found by the Security agent |
+| 2026-12-26 | A text that is asked about at once is never from a guessed box. The guess (last used, else the largest) is only for the toolbar button on ordinary pages, where the person sees the text first | The shortcut could send a half-written mail although the person was in no box. The same was possible with the menu line, and on the five sites when the main box is not found |
+| 2026-12-26 | The labels next to a box count as its name when they are short | `<label>API key</label>` is as common as a name on the box itself |
+| 2026-12-26 | The messages of the first 42 commits were written again without a co-author line, so they all have new hashes. New commits have none either | Atharva's decision. The files are the same in every commit. The old ones are kept here under `refs/backup/agent-extension-before-reword`. Do not push that |
 | 2026-12-25 | A Markdown reader with limits | A prompt with 50,000 open brackets took 13 seconds, and some never ended. An AI that repeats itself writes such texts |
+
+## Known limits
+
+- In Firefox, an editor of the ProseMirror kind that knows line breaks can lose one empty line of a very short text, both with Insert and with Undo: `one`, empty line, `two` becomes two lines. All words are there and nothing is sent. Long prompts arrive exactly. It was the same before the security fixes.
+- In Firefox, Shift+F6 goes to the first button of the sidebar and not into its box. From there it is Tab.
 
 ## Not verified
 

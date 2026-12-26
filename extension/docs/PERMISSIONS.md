@@ -28,7 +28,7 @@ A test compares the finished packages with this list (`tests/security/manifest.u
 - **What it is:** access to the page in front, only after the person has asked for it, and only until they leave the page.
 - **Used for:** the shortcut, the toolbar button and the menu line **Write this with Bedrock** on any page that is not one of the five sites. The extension reads the text box the person is in, and later puts the finished prompt there.
 - **Without it:** Bedrock would only work on the five sites, or it would have to ask for all websites.
-- **What it can touch:** the whole page in front. **What it touches:** the text of the one box the person is in. Password, card and one-time-code fields are refused.
+- **What it can touch:** the whole page in front. **What it touches:** the text of the one box the person is in. Fields for passwords, cards, one-time codes, keys, recovery phrases and account numbers are refused. With the shortcut and the toolbar button the person sees the text in the panel before anything is sent.
 
 > For the store form: When the person presses the shortcut, the toolbar button or the menu item, the extension reads the text box they are in and later puts the finished prompt back into it. It reads nothing else on the page and has no access before that.
 

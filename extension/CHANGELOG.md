@@ -7,7 +7,7 @@ What is new in the Bedrock browser extension, for the people who use it. A new p
 Not published yet. The first version.
 
 - A Bedrock button next to the message box on ChatGPT, Claude, Lovable, Bolt and v0. Type a rough idea, press it, answer a few questions, and the full build prompt goes into the box. You read it and send it yourself.
-- On other pages: the shortcut Alt+B (Alt+W in Firefox), the button in the toolbar, or **Write this with Bedrock** in the right-click menu. Where a prompt cannot go into the box, you copy it.
+- On other pages: the shortcut Alt+B (Alt+W in Firefox), the button in the toolbar, or **Write this with Bedrock** in the right-click menu. With the shortcut and the button you see your text in the panel before anything is sent. Where a prompt cannot go into the box, you copy it.
 - Every question can be skipped, and every answer can be changed before the prompt is written.
 - **Undo** brings back what was in the box before.
 - Prompts for coding agents, images, videos, freelancer briefs, hackathon pitches and no-code tools.

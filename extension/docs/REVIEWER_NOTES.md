@@ -13,7 +13,7 @@ No account is needed. Without one, the server allows 10 prompts in 5 hours from 
 5. Press **Write my prompt**. The prompt is written while you watch.
 6. Press **Insert into Bolt** (or v0). The prompt replaces your line. **Undo** brings your line back. The extension never sends the message.
 
-On any other page: put the cursor into a text box with several lines and press **Alt+B** (in Firefox **Alt+W**), or right-click the box and choose **Write this with Bedrock**.
+On any other page: put the cursor into a text box with several lines and press **Alt+B** (in Firefox **Alt+W**). The panel opens with your text, and nothing is sent until you press the arrow. Or right-click the box and choose **Write this with Bedrock**: then the questions come right away.
 
 ## Permissions
 

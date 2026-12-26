@@ -1,6 +1,6 @@
 # Privacy in the Bedrock extension
 
-Version 1.0.0, 2026-12-25. This page is about the browser extension. For the website and for accounts, the policy at <https://bedrockxai.com/privacy> applies.
+Version 1.0.0, 2026-12-26. This page is about the browser extension. For the website and for accounts, the policy at <https://bedrockxai.com/privacy> applies.
 
 ## In short
 
@@ -44,9 +44,11 @@ Bedrock's server works with your text to answer you and does not store it in its
 
 ## What happens on a page
 
-On ChatGPT, Claude, Lovable, Bolt and v0 the extension looks for the message box, to show its button next to it. It checks whether the box is empty, and nothing more. The text is read when you press the button.
+On ChatGPT, Claude, Lovable, Bolt and v0 the extension looks for the message box, to show its button next to it. It checks whether the box is empty, and nothing more. The text is read when you press the button or use the shortcut, and Bedrock then asks its questions right away.
 
-On every other page the extension does nothing until you ask for it. Then it reads the box you are in. It refuses fields for passwords, cards and one-time codes.
+On every other page the extension does nothing until you ask for it. Then it reads the box you are in. With the shortcut and the toolbar button you see the text in the panel first, and nothing is sent until you press the arrow. The line in the right-click menu asks the questions right away, about the box you clicked. If you are in no box, the shortcut opens an empty panel, and the toolbar button shows the text of the box you used last or of the largest one.
+
+The extension refuses fields that are named as fields for passwords, cards, one-time codes, keys, recovery phrases or account numbers. It can only go by the name of a field, so please look at the text before you send it.
 
 When you press **Insert**, the prompt goes into the same box. The extension never sends a message for you. **Undo** brings your old text back.
 

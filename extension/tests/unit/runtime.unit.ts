@@ -24,7 +24,7 @@ describe('reading', () => {
 
   it('keeps the same id for the same box', async () => {
     const runtime = new FieldRuntime(chat);
-    const ids = [(await runtime.capture())?.fieldId, (await runtime.capture(box()))?.fieldId];
+    const ids = [(await runtime.capture())?.fieldId, (await runtime.capture({ given: box() }))?.fieldId];
     expect(ids[0]).toBe(ids[1]);
     expect(runtime.fieldIds()).toEqual([ids[0]]);
   });
@@ -40,10 +40,46 @@ describe('reading', () => {
   });
 });
 
+describe('which box', () => {
+  const two = () => page('<textarea id="big" data-box="0 0 900 400">half a mail</textarea><textarea id="small">a plant app</textarea>');
+  /** A site whose main box is not where we look for it. */
+  const lost: SiteAdapter = { ...chat, findField: () => null };
+  const read = async (adapter: SiteAdapter, guess: boolean) => (await new FieldRuntime(adapter).capture({ guess }))?.text ?? null;
+
+  it.each([
+    ['an ordinary page', generic],
+    ['a site without its main box', lost],
+  ])('%s, and the person is in no box: nothing, unless a guess is allowed', async (_, adapter) => {
+    two();
+    expect(await read(adapter, false)).toBeNull();
+    expect(await read(adapter, true)).toBe('half a mail');
+    expect(await new FieldRuntime(adapter).capture()).toBeNull();
+  });
+
+  it.each([generic, lost, chat])('the box the person is in, with and without a guess', async (adapter) => {
+    two();
+    get('#small').focus();
+    expect(await read(adapter, false)).toBe('a plant app');
+    expect(await read(adapter, true)).toBe('a plant app');
+  });
+
+  it('one of the five sites: its main box, without a guess', async () => {
+    two();
+    expect(await read(chat, false)).toBe('half a mail');
+  });
+
+  it('a box for a secret is never read, and no other one takes its place', async () => {
+    page('<textarea id="big" data-box="0 0 900 400">half a mail</textarea><textarea id="key" aria-label="API key">abc</textarea>');
+    get('#key').focus();
+    expect(await read(generic, false)).toBeNull();
+    expect(await read(generic, true)).toBeNull();
+  });
+});
+
 describe('inserting and undoing', () => {
   const start = async (adapter = chat) => {
     const runtime = new FieldRuntime(adapter);
-    const { fieldId, textHash } = (await runtime.capture())!;
+    const { fieldId, textHash } = (await runtime.capture({ guess: true }))!;
     return {
       runtime,
       fieldId,

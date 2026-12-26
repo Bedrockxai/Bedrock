@@ -20,10 +20,12 @@ const asNobody = (error: unknown) => {
 /**
  * Asks our script in the page for the text of the box. When there is none yet, it is put in first. That only works on
  * the five sites, or on another page right after the person clicked the toolbar button, the shortcut or the menu.
- * `go`: the person asked for questions about this text, and did not just open the panel.
+ * `go`: the person asked for questions about this text, and did not just open the panel. Then the text goes to the
+ * server unseen, so it may only come from the box the person means. `guess` is for a text that is shown first.
  */
-export async function captureFrom(place: Place, go: boolean): Promise<Capture> {
-  const ask = () => sendToTab(place.tabId, place.frameId, { type: 'bg/capture' });
+export async function captureFrom(place: Place, how: { go: true; guess: false } | { go: false; guess: boolean }): Promise<Capture> {
+  const { go, guess } = how;
+  const ask = () => sendToTab(place.tabId, place.frameId, { type: 'bg/capture', guess });
   let answer = await ask().catch(asNobody);
   let blocked = false;
   if (answer === 'nobody') {

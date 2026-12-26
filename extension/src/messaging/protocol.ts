@@ -54,8 +54,9 @@ export const Capture = () => z.object({
   windowId: z.int(),
   captured: z.nullable(schema(CapturedText)),
   /**
-   * Ask the questions right away. False when the person only opened the panel on some page: a half-written mail must
-   * not be sent anywhere before the person has seen it in the panel.
+   * Ask the questions right away. True on the five sites, and when the person pointed at a box with the right mouse
+   * button. False for the shortcut and the toolbar button on any other page: a half-written mail must not be sent
+   * anywhere before the person has seen it in the panel.
    */
   go: z.boolean(),
   /** The browser does not let extensions work on this page, for example its own settings. */
@@ -103,7 +104,8 @@ const Messages = {
    */
   'panel/session': kind('panel/session', () => ({ key: schema(SessionKey), value: z.optional(z.unknown()) })),
 
-  'bg/capture': kind('bg/capture', nothingElse),
+  /** `guess`: without a box that the person is in, the most likely one will do. Never together with `go`. */
+  'bg/capture': kind('bg/capture', () => ({ guess: z.boolean() })),
   'bg/insert': kind('bg/insert', insert),
   'bg/undo': kind('bg/undo', undo),
   'bg/captured': kind('bg/captured', () => ({ capture: schema(Capture) })),

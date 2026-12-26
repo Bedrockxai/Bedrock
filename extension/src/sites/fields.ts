@@ -2,12 +2,41 @@ import type { FieldRule } from './types';
 
 /** Input types that hold ordinary text. Everything else (password, email, tel, number, hidden, date) is refused. */
 const TEXT_TYPES = new Set(['', 'text', 'search']);
-const SECRET = /pass(word|code|phrase)|(credit|debit|card).{0,3}(no|num)|cardnumber|\bcc-?(num|csc|exp)|\bcv[cv]2?\b|\botp\b|one.?time|2fa|\bpin\b|\bssn\b|\biban\b|security.?code/i;
+/** A word of its own, also in names like `user_pin`, but not a part of another word. */
+const word = (w: string) => `(?<![a-z])(${w})(?![a-z])`;
+const NUMBER = '(no(?![a-z])|num)';
+const SECRET = new RegExp(
+  [
+    'pass(word|code|phrase)',
+    `(credit|debit|card).{0,3}${NUMBER}`,
+    '(?<![a-z])cc-?(num|csc|exp)',
+    word('cv[cv]2?|otp|2fa|pin|ssn|iban|pwd'),
+    'one.?time|security.?code',
+    // Keys of programs, and the words that open a wallet
+    '(api|access|private|secret|encryption|signing|ssh).?key',
+    '(access|auth|bearer|refresh|api|session|bot).?token',
+    '(client|api|app|webhook|shared).?secret|secret.?(value|phrase)',
+    '(seed|recovery|backup).?(phrase|code|words)|mnemonic',
+    // Numbers of accounts and people
+    `account.?${NUMBER}|aadhaa?r|(?<![a-z])pan.?(card|${NUMBER})`,
+  ].join('|'),
+  'i',
+);
 const SEARCH = /\bsearch\b/i;
 
 const labelOf = (e: Element) => ['name', 'id', 'aria-label', 'placeholder', 'autocomplete', 'data-testid'].map((a) => e.getAttribute(a) ?? '').join(' ');
 
-/** Passwords, cards and codes. Never read, never filled, whatever the person clicks. */
+/** What stands next to the box. A long text is an explanation and no name, for example "Do not write passwords here". */
+function captionOf(element: HTMLElement): string {
+  const { ownerDocument: page, textContent: own } = element;
+  const labels = 'labels' in element ? [...((element as HTMLTextAreaElement).labels ?? [])] : [];
+  const named = (element.getAttribute('aria-labelledby') ?? '').split(/\s+/).map((id) => id && page.getElementById(id));
+  // A label can lie around its box. What is in the box does not count
+  const texts = [...labels, ...named].map((e) => (e ? (e.textContent ?? '').replace(own || '\0', '').trim() : ''));
+  return texts.filter((text) => text.length <= 60).join(' ');
+}
+
+/** Passwords, cards, keys and codes. Never read, never filled, whatever the person clicks. */
 export function isSecret(element: HTMLElement): boolean {
   if (element.tagName === 'INPUT') {
     const input = element as HTMLInputElement;
@@ -16,7 +45,7 @@ export function isSecret(element: HTMLElement): boolean {
     if (input.inputMode === 'numeric' && input.maxLength > 0 && input.maxLength <= 12) return true;
   }
   const auto = (element.getAttribute('autocomplete') ?? '').toLowerCase();
-  return /\bcc-|one-time-code|-password|^password/.test(auto) || SECRET.test(labelOf(element));
+  return /\bcc-|one-time-code|-password|^password/.test(auto) || SECRET.test(`${labelOf(element)} ${captionOf(element)}`);
 }
 
 export function isSearch(element: HTMLElement): boolean {

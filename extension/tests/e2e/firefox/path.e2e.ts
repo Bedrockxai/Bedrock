@@ -2,7 +2,7 @@ import { PLANTS, WRITTEN } from '../api.ts';
 import { expect, test, type Firefox } from '../firefox.ts';
 import { axe, focused, moving, settled, tooWide } from '../inPage.ts';
 import { ORIGIN } from '../server.ts';
-import { arrives, FIRST, walk, type Person } from '../walk.ts';
+import { arrives, FIRST, HOME, tabTo, walk, type Person } from '../walk.ts';
 
 // The person has told the system that there should be less movement
 test.use({ prefs: { 'ui.prefersReducedMotion': 1 } });
@@ -35,13 +35,17 @@ for (const width of [320, 600]) {
     await firefox.sidebarReady();
     await firefox.sidebarWidth(width);
     const somebody = person(firefox);
-    await arrives(somebody, FIRST);
+    await arrives(somebody, HOME);
     expect(await firefox.inSidebar(() => innerWidth)).toBeGreaterThan(width - 12);
     expect(await firefox.inSidebar(() => innerWidth)).toBeLessThanOrEqual(width);
     // Firefox leaves the keyboard in the page. This is its own key for going to the next part of the window
     expect(await firefox.sidebarHasKeyboard()).toBe(false);
     await firefox.press('Shift+F6');
     await expect.poll(() => firefox.sidebarHasKeyboard()).toBe(true);
+    // That key goes to the first button of the sidebar. The shortcut only shows the idea, and asking starts with Enter
+    await tabTo(somebody, HOME);
+    await somebody.press('Enter');
+    await arrives(somebody, FIRST);
     await walk(somebody, '127.0.0.1', PLANTS, WRITTEN);
     expect(await firefox.run(sent)).toEqual([0, 0, 0]);
   });

@@ -27,7 +27,7 @@ export function runOnSite(adapter: SiteAdapter, runtime: FieldRuntime, alive: ()
 
   const press = async () => {
     field = follower?.field ?? null;
-    const captured = field && (await runtime.capture(field));
+    const captured = field && (await runtime.capture({ given: field }));
     if (captured) await sendToExtension({ type: 'content/open', captured });
   };
   const show = (hidden: boolean) => {

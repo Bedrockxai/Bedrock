@@ -97,7 +97,7 @@ describe('the button on one of the five sites', () => {
 
   it('turns while the panel writes for this box, and stops by itself when nobody says so', async () => {
     await run();
-    const { fieldId } = (await runtime.capture(get('textarea')))!;
+    const { fieldId } = (await runtime.capture({ given: get('textarea') }))!;
     const busy = () => button().getAttribute('aria-busy');
     await tell({ type: 'bg/busy', fieldId: KEY, busy: true });
     expect(busy()).toBeNull();

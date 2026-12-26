@@ -32,6 +32,8 @@ export async function tabTo(person: Person, name: string, key: 'Tab' | 'Shift+Ta
 }
 /** What the panel shows first, once it has read the idea. */
 export const FIRST = where!.heading;
+/** The box of the first screen, with the idea in it. */
+export const HOME = 'What do you want to build?';
 export const arrives = (person: Person, name: string) => expect.poll(() => person.focused(), { timeout: 8000 }).toBe(name);
 
 /** From the first question to the prompt in the page and back, without the mouse. The keyboard is in the panel already. */

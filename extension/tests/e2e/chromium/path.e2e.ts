@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { PLANTS, WRITTEN } from '../api.ts';
 import { expect, test } from '../chromium.ts';
 import { axe, focused, moving, settled, tooWide } from '../inPage.ts';
-import { arrives, FIRST, walk, type Person } from '../walk.ts';
+import { arrives, FIRST, HOME, walk, type Person } from '../walk.ts';
 
 test.beforeEach(({ extension }) => extension.forget());
 
@@ -27,10 +27,13 @@ const person = (panel: Page, page: Page): Person => ({
 for (const width of [320, 600]) {
   test(`${width} pixels, only the keyboard, less movement: from the idea to the prompt in the page, and back`, async ({ extension }) => {
     const page = await extension.openSite('/pages/prosemirror.html', 'Message', PLANTS);
-    const panel = await extension.openSmallWindow();
+    const panel = await extension.openSmallWindow('command');
     await panel.setViewportSize({ width, height: 560 });
     await panel.emulateMedia({ reducedMotion: 'reduce' });
     const somebody = person(panel, page);
+    // The shortcut only shows the idea. Asking starts with Enter
+    await arrives(somebody, HOME);
+    await somebody.press('Enter');
     await arrives(somebody, FIRST);
     await walk(somebody, '127.0.0.1', PLANTS, WRITTEN);
     expect(await page.evaluate(sent)).toEqual([0, 0, 0]);

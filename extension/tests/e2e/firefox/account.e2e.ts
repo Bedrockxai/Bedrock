@@ -26,6 +26,8 @@ test('signing in over the website: the questions come by themselves, and a page 
   await firefox.run(() => document.querySelector<HTMLElement>('[aria-label="Message"]')?.focus());
   await firefox.type(idea);
   await firefox.press('Alt+w');
+  await firefox.until(() => firefox.inSidebar(() => document.querySelector('textarea')?.value.startsWith('plants for Sam') ?? false), 'the idea in the sidebar');
+  await firefox.inSidebar(() => document.querySelector<HTMLElement>('[aria-label="Ask the questions"]')?.click());
   await firefox.until(async () => (await firefox.sidebarText()).includes('Sign in to keep going. Your idea is saved.'), 'the sign-in screen');
 
   const before = await firefox.handles();

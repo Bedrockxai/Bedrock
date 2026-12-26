@@ -31,9 +31,12 @@ export class FieldRuntime {
     return [...this.entries.keys()];
   }
 
-  /** Reads the box. Only called after the person asked for it. */
-  async capture(given?: HTMLElement): Promise<CapturedText | null> {
-    const field = given ?? this.choose();
+  /**
+   * Reads the box. Only called after the person asked for it. `guess`: when the person is in no box, take the one that is
+   * most likely meant. Only for a text that the person sees before it goes anywhere.
+   */
+  async capture({ given, guess = false }: { given?: HTMLElement; guess?: boolean } = {}): Promise<CapturedText | null> {
+    const field = given ?? this.choose(guess);
     if (!field) return null;
     const text = readField(field);
     const fieldId = this.idOf(field);
@@ -50,14 +53,13 @@ export class FieldRuntime {
     };
   }
 
-  /** The box the person is in. On the five sites otherwise the main one, and any large one when that is not found. */
-  private choose(): HTMLElement | null {
-    if (this.adapter.id !== 'generic') {
-      const current = currentField(this.root);
-      const field = current && isUsable(current) && !isSearch(current) ? current : this.adapter.findField(this.root);
-      if (field) return field;
-    }
-    return generic.findField(this.root);
+  /** The box the person is in, and on the five sites otherwise the main one. */
+  private choose(guess: boolean): HTMLElement | null {
+    const current = currentField(this.root);
+    const own = current && isUsable(current) ? current : null;
+    if (this.adapter.id === 'generic') return own ?? (guess ? generic.findField(this.root) : null);
+    if (own && !isSearch(own)) return own;
+    return this.adapter.findField(this.root) ?? (guess ? generic.findField(this.root) : null);
   }
 
   async insert(request: { fieldId: string; expectedHash: string; text: string; force: boolean }): Promise<InsertResult> {

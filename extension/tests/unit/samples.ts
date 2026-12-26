@@ -27,7 +27,7 @@ export const messages: { [T in Message['type']]: Extract<Message, { type: T }> }
   'panel/drawer': { type: 'panel/drawer', requestId: ID, key: ID },
   'panel/close': { type: 'panel/close', requestId: ID },
   'panel/session': { type: 'panel/session', requestId: ID, key: 'session.draft', value: [] },
-  'bg/capture': { type: 'bg/capture', requestId: ID },
+  'bg/capture': { type: 'bg/capture', requestId: ID, guess: false },
   'bg/insert': { type: 'bg/insert', requestId: ID, fieldId: ID, expectedHash: HASH, text: 'x', force: false },
   'bg/undo': { type: 'bg/undo', requestId: ID, fieldId: ID, force: false },
   'bg/captured': { type: 'bg/captured', requestId: ID, capture },

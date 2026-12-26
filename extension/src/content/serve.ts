@@ -6,7 +6,7 @@ import type { FieldRuntime } from '../sites/runtime';
 /** Lets the background read, fill and restore the box of this page. Returns a function that ends it. */
 export function serve(runtime: FieldRuntime): () => void {
   const stopListening = listen({
-    'bg/capture': async () => ({ captured: await runtime.capture() }),
+    'bg/capture': async ({ guess }) => ({ captured: await runtime.capture({ guess }) }),
     'bg/insert': (message) => runtime.insert(message),
     'bg/undo': (message) => runtime.undo(message),
   });

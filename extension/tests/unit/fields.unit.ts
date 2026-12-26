@@ -28,6 +28,17 @@ describe('boxes that are never touched', () => {
     '<input id="e" type="text" inputmode="numeric" maxlength="6">',
     '<textarea id="e" name="passphrase"></textarea>',
     '<textarea id="e" aria-label="Security code"></textarea>',
+    '<input id="e" type="text" name="user_pin">',
+    '<input id="e" type="text" name="otp_code">',
+    '<input id="e" type="text" name="secret_value">',
+    '<input id="e" type="text" placeholder="Paste your bot token">',
+    '<textarea id="e" name="ssh-key"></textarea>',
+    '<textarea id="e" name="account_no"></textarea>',
+    '<textarea id="e" name="pan_no"></textarea>',
+    // The name stands next to the box or around it
+    '<label for="e">API key</label><textarea id="e"></textarea>',
+    '<label>Recovery phrase <textarea id="e"></textarea></label>',
+    '<p id="n">Private key</p><div id="e" contenteditable="true" aria-labelledby="other n"></div>',
   ])('%s', (html) => {
     page(html);
     expect(isSecret(get('#e'))).toBe(true);
@@ -42,6 +53,14 @@ describe('boxes that are never touched', () => {
     // Words that only look like the refused ones
     '<textarea id="e" placeholder="Plan a shopping trip"></textarea>',
     '<textarea id="e" aria-label="Describe your spinning class"></textarea>',
+    '<textarea id="e" aria-label="Account notes"></textarea>',
+    '<textarea id="e" aria-label="Business card notes"></textarea>',
+    '<textarea id="e" placeholder="Which monkeys like bananas?"></textarea>',
+    '<textarea id="e" aria-label="Pancake recipe"></textarea>',
+    '<label for="e">Your message</label><textarea id="e"></textarea>',
+    // An explanation is no name, and what is in the box does not count
+    '<label for="e">Tell us about your idea. Please never write a password or an API key into this box.</label><textarea id="e"></textarea>',
+    '<label>Idea <textarea id="e">an app that keeps an API key safe</textarea></label>',
   ])('%s is fine', (html) => {
     page(html);
     expect(isSecret(get('#e'))).toBe(false);

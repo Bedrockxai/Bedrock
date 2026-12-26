@@ -45,9 +45,11 @@ export default defineBackground(() => {
   const begin = (trigger: 'toolbar' | 'command' | 'menu', tab: { id?: number; windowId: number; url?: string }, frameId = 0) => {
     const { id: tabId, windowId, url } = tab;
     if (tabId === undefined || isOurWindow(url)) return;
-    // The toolbar button on any other page only opens the panel, with the text in it
-    const go = trigger !== 'toolbar' || (url !== undefined && siteOf(url) !== null);
-    start(trigger, { tabId, windowId }, () => captureFrom({ tabId, windowId, frameId, url }, go)).catch(report);
+    // On any other page the shortcut and the toolbar button only open the panel, with the text in it. The menu line may
+    // ask right away: there the person has pointed at the box. With the toolbar button the person may be in no box
+    const go = trigger === 'menu' || (url !== undefined && siteOf(url) !== null);
+    const how = go ? { go, guess: false as const } : { go, guess: trigger === 'toolbar' };
+    start(trigger, { tabId, windowId }, () => captureFrom({ tabId, windowId, frameId, url }, how)).catch(report);
   };
 
   browser.action.onClicked.addListener((tab) => begin('toolbar', tab));
@@ -119,7 +121,7 @@ export default defineBackground(() => {
     'panel/capture': async ({ windowId }) => {
       const [tab] = await browser.tabs.query({ active: true, ...(windowId === undefined ? { lastFocusedWindow: true } : { windowId }) });
       if (tab?.id === undefined) return { capture: null };
-      return { capture: await captureFrom({ tabId: tab.id, windowId: tab.windowId, frameId: 0, url: tab.url }, false) };
+      return { capture: await captureFrom({ tabId: tab.id, windowId: tab.windowId, frameId: 0, url: tab.url }, { go: false, guess: true }) };
     },
     'panel/insert': async ({ fieldId, expectedHash, text, force }) => {
       const link = await linkOf(fieldId);

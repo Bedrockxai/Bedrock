@@ -100,6 +100,7 @@ export interface Extension {
   /**
    * The browser in the tests has no keyboard shortcuts and no right-click menu of its own, so the event is sent by hand.
    * It then does not count as a click, the side panel refuses, and the extension has to take its small window.
+   * `menu` asks about the text right away, `command` (the shortcut) only shows it.
    */
   openSmallWindow(kind?: 'command' | 'menu'): Promise<Page>;
   /** The same, when the panel is open already. `popup`: the shortcut is pressed in the small window itself. */
@@ -159,12 +160,12 @@ export async function launch(build = '.output/chrome-mv3-test', options: Options
     context,
     id,
     worker,
-    async openSmallWindow(kind = 'command') {
+    async openSmallWindow(kind = 'menu') {
       const opened = context.waitForEvent('page');
       await extension.sendCommand(kind);
       return opened;
     },
-    async sendCommand(kind = 'command', windowType = 'normal') {
+    async sendCommand(kind = 'menu', windowType = 'normal') {
       await (await worker()).evaluate(async ([what, type]) => {
         interface Event { dispatch(...args: unknown[]): void }
         const { chrome } = globalThis as unknown as { chrome: { tabs: { query(q: object): Promise<object[]> }; commands: { onCommand: Event }; contextMenus: { onClicked: Event } } };

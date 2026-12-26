@@ -112,7 +112,7 @@ export async function checkPage(): Promise<Finding> {
     drawings.push(draw(box()));
 
     const runtime = new FieldRuntime(adapter);
-    const captured = await runtime.capture(box());
+    const captured = await runtime.capture({ given: box() });
     const before = controlsIn(cardNow(), box()).length;
     const started = now();
     const inserted = captured ? await runtime.insert({ fieldId: captured.fieldId, expectedHash: captured.textHash, text: SAMPLE, force: false }) : null;

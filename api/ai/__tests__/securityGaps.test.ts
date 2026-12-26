@@ -117,7 +117,7 @@ describe('questionId and question id', () => {
 const CASES = [['BEDROCK_NOT_ALLOWED', 'IDEA_NOT_ALLOWED', 'not_allowed'], ['BEDROCK_NEEDS_SUPPORT', 'IDEA_NEEDS_SUPPORT', 'needs_support'], ['BEDROCK_NO_CHANGE', 'IDEA_NEEDS_DETAIL', 'not_a_request']] as const;
 
 describe.each(CASES)('%s after a heading or a sentence', (marker, code, reason) => {
-  const texts = [`# My plan\n\n${marker}`, `I cannot do that.\n${marker}\nSECRET-REST`, `# My plan\n\nText.\n\n**${marker}**\n\n## 1. More\nSECRET-REST`];
+  const texts = [`# My plan\n\n${marker}`, `I cannot do that.\n${marker}\nSECRET-REST`, `# My plan\n\nText.\n\n**${marker}**\n\n## 1. More\nSECRET-REST`, `# My plan\n\n${marker}: SECRET-REST`, `Sorry.\n${marker} - SECRET-REST\nmore`];
 
   it('synthesize: 422, one AI call, counted as a refusal', async () => {
     for (const text of texts) {
@@ -150,6 +150,21 @@ describe.each(CASES)('%s after a heading or a sentence', (marker, code, reason) 
       answers(text);
       const r = await call(refine, { currentPrompt: '# T\n\nold text', instruction: 'make it more fun' });
       expect([r.statusCode, r.body.code], text).toEqual([422, code]);
+    }
+  });
+
+  it('with an explanation at the very start: an ordinary 422, also in a stream and inside the tags', async () => {
+    for (const text of [`${marker}: please call someone`, `**${marker}** - no`]) {
+      for (const stream of [false, true]) {
+        answers(text);
+        const r = await synth({ stream });
+        expect([r.statusCode, r.body.code, r.written]).toEqual([422, code, '']);
+      }
+      for (const reply of [text, `<summary>x</summary>\n<updated_prompt>${text}</updated_prompt>`, `<summary>${text}</summary>\n<updated_prompt># T</updated_prompt>`]) {
+        answers(reply);
+        const r = await call(refine, { currentPrompt: '# T\n\nold text', instruction: 'make it more fun' });
+        expect([r.statusCode, r.body.code], reply).toEqual([422, code]);
+      }
     }
   });
 

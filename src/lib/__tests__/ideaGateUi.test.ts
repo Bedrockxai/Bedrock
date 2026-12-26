@@ -836,19 +836,29 @@ describe('readMarker-backed matchRefusalMarker and stream guard parity (desktop 
       ])
     ).toBeNull();
 
-    // Non-marker documents (including multi-line docs starting with the marker text) must pass through
+    // Non-marker documents (including docs where the user already wrote the marker word) must pass through
     const negativeCases = [
       '',
       'BEDROCK_NOT_ALLOWEDX',
       'BEDROCK_NOT_ALLOWED is the name of a constant.\n# Guide',
-      '# Moderation tool\nBEDROCK_NOT_ALLOWED',
       'BEDROCK_NOTES app\n\nBuild it.',
-      '<summary>Shorter</summary><updated_prompt>BEDROCK_NOT_ALLOWED\n# Moderation Tool\n\nKeep the rules.</updated_prompt>',
-      '{"updatedMarkdown":"BEDROCK_NOT_ALLOWED\\n# Moderation Tool\\nKeep rules.","summary":"Done"}',
     ];
 
     for (const sample of negativeCases) {
       expect(matchRefusalMarker(sample), sample).toBeNull();
+    }
+
+    const userMentionedCases = [
+      '# Moderation tool\nBEDROCK_NOT_ALLOWED',
+      '<summary>Shorter</summary><updated_prompt>BEDROCK_NOT_ALLOWED\n# Moderation Tool\n\nKeep the rules.</updated_prompt>',
+      '{"updatedMarkdown":"BEDROCK_NOT_ALLOWED\\n# Moderation Tool\\nKeep rules.","summary":"Done"}',
+    ];
+    for (const sample of userMentionedCases) {
+      expect(matchRefusalMarker(sample), `refuses when user did not write marker: ${sample}`).toBe('not_allowed');
+      expect(
+        matchRefusalMarker(sample, ['BEDROCK_NOT_ALLOWED', 'BEDROCK_NEEDS_SUPPORT', 'BEDROCK_NO_CHANGE'], 'Explain BEDROCK_NOT_ALLOWED'),
+        `allows when user wrote marker: ${sample}`
+      ).toBeNull();
     }
   });
 
@@ -891,20 +901,37 @@ describe('readMarker-backed matchRefusalMarker and stream guard parity (desktop 
       expect(emitted.join('')).toBe('BEDROCK_NO_CHANGE.');
     }
 
-    // Normal markdown / code / multi-line docs pass through completely
+    // Normal markdown / code / docs without foreign refusal markers pass through completely
     const safeSamples = [
       '**Role**\nBuild the app.',
       '```ts\nconst x = 1;\n```',
       'BEDROCK_NOT_ALLOWED is a constant.\n# Prompt',
       '**BEDROCK_NOT_ALLOWED** Guide\nDetails follow.',
       '<div class="hero">Hello</div>',
-      '<updated_prompt>BEDROCK_NOT_ALLOWED\n# Prompt\n\nBody text.</updated_prompt>',
     ];
     for (const doc of safeSamples) {
       const streamed: string[] = [];
       const guard = createMarkerStreamGuard((t) => {
         streamed.push(t);
       }, ['BEDROCK_NOT_ALLOWED', 'BEDROCK_NEEDS_SUPPORT']);
+      for (let i = 0; i < doc.length; i += 2) {
+        await guard.push(doc.slice(i, i + 2));
+      }
+      expect(await guard.finish(), doc).toBeNull();
+      expect(streamed.join(''), doc).toBe(doc);
+    }
+
+    // Wrapped multi-line doc mentioning marker also streams cleanly when user wrote the marker
+    {
+      const doc = '<updated_prompt>BEDROCK_NOT_ALLOWED\n# Prompt\n\nBody text.</updated_prompt>';
+      const streamed: string[] = [];
+      const guard = createMarkerStreamGuard(
+        (t) => {
+          streamed.push(t);
+        },
+        ['BEDROCK_NOT_ALLOWED', 'BEDROCK_NEEDS_SUPPORT'],
+        'Document BEDROCK_NOT_ALLOWED'
+      );
       for (let i = 0; i < doc.length; i += 2) {
         await guard.push(doc.slice(i, i + 2));
       }

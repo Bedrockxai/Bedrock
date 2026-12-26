@@ -278,6 +278,11 @@ export default function Wizard() {
         setUnderstandingDirty(false);
         setStep(1);
         setNeedsDetail(result);
+        if (typeof window !== 'undefined') {
+          window.requestAnimationFrame(() => {
+            needsDetailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          });
+        }
         return;
       }
 
@@ -374,6 +379,11 @@ export default function Wizard() {
           examples: [],
           canOverride: false,
         });
+        if (typeof window !== 'undefined') {
+          window.requestAnimationFrame(() => {
+            needsDetailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          });
+        }
         return;
       }
 
@@ -458,6 +468,8 @@ export default function Wizard() {
         {
           depth,
           ...(understandingDirty && understanding ? { understanding } : {}),
+          // Request SSE streaming so server phase events ("checking") and late stream refusals work cleanly.
+          onToken: () => {},
           onPhase: (phase) => {
             if (phase === 'checking') setSynthesisPhase('checking');
           },
@@ -527,7 +539,7 @@ export default function Wizard() {
         });
         if (typeof window !== 'undefined') {
           window.requestAnimationFrame(() => {
-            needsDetailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            needsDetailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
           });
         }
         return;
@@ -698,7 +710,7 @@ export default function Wizard() {
               </div>
 
               {/* Calm Neutral / Specific Refusal Panel ("needs_detail") */}
-              <div ref={needsDetailRef} aria-live="polite" aria-atomic="true">
+              <div ref={needsDetailRef} className="scroll-mt-28" aria-live="polite" aria-atomic="true">
                 <NeedsDetailNotice
                   needsDetail={needsDetail}
                   isGenerating={isGenerating}

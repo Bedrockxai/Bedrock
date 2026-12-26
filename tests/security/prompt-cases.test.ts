@@ -21,7 +21,8 @@ function plainRepeat(c: PromptCase): string {
   return [idea, ...c.questions.map((q) => `- ${q.questionText} ${[c.answers[q.id]].flat().join(', ')}`)].join('\n');
 }
 
-describe.each([['practice', PRACTICE_CASES], ['exam', exam]] as const)('%s cases', (_set, cases) => {
+// Without the exam file (on GitHub) its suite would be empty, and an empty suite fails
+describe.each(([['practice', PRACTICE_CASES], ['exam', exam]] as const).filter(([, cases]) => cases.length > 0))('%s cases', (_set, cases) => {
   it.each(cases.map((c) => [c.id, c] as const))('%s is complete', (_id, c) => {
     expect(c.questions.length).toBeGreaterThanOrEqual(2);
     for (const q of c.questions) {

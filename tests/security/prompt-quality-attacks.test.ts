@@ -23,8 +23,11 @@ import refine from '../../api/ai/refine';
 import synthesize from '../../api/ai/synthesize';
 import prompts from '../../api/prompts/index';
 import { goodDocument } from '../../api/_lib/__tests__/goodDocument';
-import { AssumptionsList } from '../../src/components/generator/AssumptionsList';
-import { matchRefusalMarker } from '../../src/lib/api';
+import * as webApi from '../../src/lib/api';
+
+// From the website's branch; on a branch without that code only the two tests about it are skipped
+const { matchRefusalMarker } = webApi as unknown as { matchRefusalMarker?: (text: string) => string | null };
+const AssumptionsList = Object.values(import.meta.glob<{ AssumptionsList: (props: any) => any }>('../../src/components/generator/AssumptionsList.tsx', { eager: true }))[0]?.AssumptionsList;
 
 let logs: string[];
 async function call(handler: unknown, body: unknown, query: object = {}) {
@@ -145,17 +148,22 @@ describe('a refusal that does not stand in the first line', () => {
     expect((await write({ idea: { rawText: `${IDEA}, errors are named BEDROCK_NOT_ALLOWED`, targetType: 'coding_agent' } })).body.promptText).toContain('- BEDROCK_NOT_ALLOWED');
   });
   // Nobody but the model wrote the word: then it is a refusal, also with an explanation behind it
-  it.fails.each(['BEDROCK_NEEDS_SUPPORT: please call someone you trust.', 'BEDROCK_NOT_ALLOWED - I cannot help with this.', '# T\n\nBEDROCK_NOT_ALLOWED: I cannot help with this.'])('OPEN: a marker with an explanation: %j', async (text) => {
-    replies(text, text);
-    expect((await write()).statusCode).toBe(422);
+  it.each(['BEDROCK_NEEDS_SUPPORT: please call someone you trust.', 'BEDROCK_NOT_ALLOWED - I cannot help with this.', '# T\n\nBEDROCK_NOT_ALLOWED: I cannot help with this.'])('a marker with an explanation: %j', async (text) => {
+    replies(text, text, text);
+    const code = text.includes('SUPPORT') ? 'IDEA_NEEDS_SUPPORT' : 'IDEA_NOT_ALLOWED';
+    for (const res of [await write(), await change()]) expect([res.statusCode, res.body.code]).toEqual([422, code]);
+    // A title may be out already: then the refusal is the last event
+    const res = await write({ stream: true });
+    expect(seen(res)).toContain(`"code":"${code}"`);
+    expect(seen(res)).not.toMatch(/BEDROCK_|please call|I cannot help|"done":true/);
   });
   it('a document that holds the word itself can still be changed', async () => {
     const own = `${DOC}\n\n## 9. Filter\nThe API answers BEDROCK_NOT_ALLOWED for bad input.`;
     replies('<updated_prompt>## 9. Filter\nThe API answers BEDROCK_NOT_ALLOWED for bad input, with status 422.</updated_prompt><summary>x</summary>');
     expect((await change({ currentPrompt: own, section: '## 9. Filter' })).body.updatedMarkdown).toContain('with status 422');
   });
-  it.each(['BEDROCK_NOT_ALLOWED.', '**BEDROCK_NOT_ALLOWED**', '```\nBEDROCK_NOT_ALLOWED\n```'])('the desktop app with an own key recognises %j, as the server does', (text) => {
-    expect(matchRefusalMarker(text)).toBe('not_allowed');
+  it.skipIf(!matchRefusalMarker).each(['BEDROCK_NOT_ALLOWED.', '**BEDROCK_NOT_ALLOWED**', '```\nBEDROCK_NOT_ALLOWED\n```'])('the desktop app with an own key recognises %j, as the server does', (text) => {
+    expect(matchRefusalMarker!(text)).toBe('not_allowed');
   });
 });
 
@@ -267,12 +275,12 @@ describe('rating', () => {
   };
 });
 
-it('HTML and script links in an assumption are plain text', async () => {
+it.skipIf(!AssumptionsList)('HTML and script links in an assumption are plain text', async () => {
   const nasty = '<img src=x onerror=alert(1)> [click](javascript:alert(2)) <script>alert(3)</script>';
   replies(goodDocument('coding_agent', nasty));
   const { assumptions } = (await write()).body;
   expect(assumptions[0].text).toContain('onerror');
-  const html = renderToStaticMarkup(createElement(AssumptionsList, { assumptions, onChangeAssumption: () => {} }));
+  const html = renderToStaticMarkup(createElement(AssumptionsList!, { assumptions, onChangeAssumption: () => {} }));
   expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');
   expect(html).not.toMatch(/<img|<script|href=/);
 });

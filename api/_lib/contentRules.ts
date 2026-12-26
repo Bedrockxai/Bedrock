@@ -52,14 +52,17 @@ const NAMES = Object.keys(MARKERS) as Array<keyof typeof MARKERS>;
 /** The markers that the user did not write: only these can be a refusal further down in an answer */
 const foreignMarkers = (userText: string) => NAMES.filter((name) => !plain(userText).includes(name));
 
-/** The marker that stands alone on this line (heading, list or bold marks do not count), or null. */
+/** An explanation behind the marker, as in "BEDROCK_NOT_ALLOWED: I cannot help". "... is the name of a constant" is none. */
+const EXPLANATION = /^[\s`*_"'.!]*[:：\-–—]/;
+
+/** The marker that opens this line, alone or with an explanation (heading, list or bold marks do not count), or null. */
 function lineMarker(line: string, names: Array<keyof typeof MARKERS>): MarkerReason | null {
   const rest = plain(line).replace(LINE_DECORATION, '');
-  const name = names.find((n) => rest.startsWith(n) && AFTER_MARKER.test(rest.slice(n.length)));
+  const name = names.find((n) => rest.startsWith(n) && (AFTER_MARKER.test(rest.slice(n.length)) || EXPLANATION.test(rest.slice(n.length))));
   return name ? MARKERS[name] : null;
 }
 
-/** The first marker that stands alone on a line and is no word of the user. */
+/** The first marker that opens a line and is no word of the user. */
 export function findLineMarker(text: string, userText: string): MarkerReason | null {
   const names = foreignMarkers(userText);
   for (const line of text.split(/\r\n|\r|\n/)) {
@@ -70,7 +73,7 @@ export function findLineMarker(text: string, userText: string): MarkerReason | n
 }
 
 /**
- * The refusal in an answer: a marker at its start, or alone on a line further down, after a title or a sentence.
+ * The refusal in an answer: a marker at its start, or at the start of a line further down, after a title or a sentence.
  * `userText` is everything the user sent: a document about these words may repeat them, so a word of the user further
  * down is only text.
  */
@@ -112,11 +115,12 @@ export function createMarkerGuard(emit: (text: string) => void, userText = '') {
         const end = held.indexOf('\n') + 1;
         const line = end ? held.slice(0, end) : held;
         if (lineStart) {
-          if (end && lineMarker(line, names)) {
+          const waiting = !end && couldBecomeMarker(line);
+          if (!waiting && lineMarker(line, names)) {
             stopped = true;
             break;
           }
-          if (!end && couldBecomeMarker(line)) break;
+          if (waiting) break;
         }
         out += line;
         held = held.slice(line.length);

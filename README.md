@@ -57,7 +57,7 @@ Modern AI-assisted software systems require prompt assets that are structurally 
 
 **December 2026**
 
-- **Bedrock Mobile for Android**: generator, workflows, Arena, library and history on your phone, with the same account and plan as the website. Newest version: **1.2.2**. See [Bedrock Mobile](#bedrock-mobile-android).
+- **Bedrock Mobile for Android**: generator, workflows, Arena, library and history on your phone, with the same account and plan as the website. Newest version: **1.2.3**. See [Bedrock Mobile](#bedrock-mobile-android).
 - **Download page**: [bedrockxai.com/download](https://bedrockxai.com/download) always offers the newest phone release. On an Android phone the download starts by itself.
 - **Idea check**: text that is clearly not an idea ("hii", "test", key mashing) no longer uses an AI call or your quota. Bedrock shows example ideas instead. If the AI decides a text is not a request, **Continue anyway** overrules it.
 - **Fewer, better questions**: Bedrock asks only about what is missing. A vague idea gets 3–4 questions, a detailed one gets one or none. Every question can be skipped, and skipped ones are listed under Assumptions.
@@ -93,7 +93,7 @@ The native Electron desktop workstation and the cloud-hosted web application sha
 
 The phone app turns a rough idea into a finished prompt wherever you are. Prompts, workflows and your plan are the same as on the website.
 
-**Get it:** open [bedrockxai.com/download](https://bedrockxai.com/download) on your phone, or take the APK from [release mobile-v1.2.2](https://github.com/Bedrockxai/Bedrock/releases/tag/mobile-v1.2.2). It is free and needs Android 7 or newer. There is no iPhone app yet; Bedrock works in the iPhone's browser.
+**Get it:** open [bedrockxai.com/download](https://bedrockxai.com/download) on your phone, or take the APK from [release mobile-v1.2.3](https://github.com/Bedrockxai/Bedrock/releases/tag/mobile-v1.2.3). It is free and needs Android 7 or newer. There is no iPhone app yet; Bedrock works in the iPhone's browser.
 
 - **All main workspaces**: generate and refine prompts, build and run workflows, compare two answers in the Arena, browse the library, and open your history.
 - **Sync with the website**: what you change or delete on one side shows up on the other. If a prompt or workflow was changed in both places, both copies are kept.
@@ -296,7 +296,7 @@ Bedrock enforces defense-in-depth controls across OS, browser, serverless gatewa
 Official release files are published on [GitHub Releases](https://github.com/Bedrockxai/Bedrock/releases):
 
 ### Android (7 or newer)
-- **Download**: [bedrockxai.com/download](https://bedrockxai.com/download), or [Bedrock-Mobile.apk (v1.2.2)](https://github.com/Bedrockxai/Bedrock/releases/download/mobile-v1.2.2/Bedrock-Mobile.apk)
+- **Download**: [bedrockxai.com/download](https://bedrockxai.com/download), or [Bedrock-Mobile.apk (v1.2.3)](https://github.com/Bedrockxai/Bedrock/releases/download/mobile-v1.2.3/Bedrock-Mobile.apk)
 - Open the file, allow your browser to install apps if Android asks, and tap **Install**. Later versions install over the old one and keep your data.
 
 ### Windows (10 / 11 64-bit)

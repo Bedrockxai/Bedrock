@@ -6,11 +6,13 @@ import { neon } from '@neondatabase/serverless';
 import { targetUrl } from './target.mjs';
 import { collectStats } from './lib/stats.mjs';
 import { collectQuestionReport, questionReportLines } from './lib/questionReport.mjs';
+import { collectQualityReport, qualityReportLines } from './lib/qualityReport.mjs';
 
 const sql = neon(targetUrl());
 const s = await collectStats(sql);
 const questions = await collectQuestionReport(sql);
-const warnings = [...s.warnings, ...questions.warnings];
+const quality = await collectQualityReport(sql);
+const warnings = [...s.warnings, ...questions.warnings, ...quality.warnings];
 const mb = (b) => `${(b / 1048576).toFixed(1)} MB`;
 
 console.log(`\nDatabase size: ${mb(s.databaseBytes)}`);
@@ -23,5 +25,6 @@ console.log(`Oldest row (days): ${Object.entries(s.oldestDays).map(([k, v]) => `
 console.log('\nBusiest accounts (shortened ids):');
 for (const u of s.topUsers) console.log(`  ${u.user.padEnd(10)} prompts ${u.prompts}  workflows ${u.workflows}  usage records (24h) ${u.traces24h}`);
 console.log(`\n${questionReportLines(questions).join('\n')}`);
+console.log(`\n${qualityReportLines(quality).join('\n')}`);
 console.log(warnings.length ? `\nWARNINGS:\n${warnings.map((w) => `  - ${w}`).join('\n')}` : '\nNo warnings.');
 process.exit(warnings.length ? 1 : 0);

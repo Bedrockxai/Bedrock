@@ -1,4 +1,4 @@
-// What the idea check leaves in the database: the real routes (api/ai/generate-questions, api/traces), the real quota,
+// What the idea check leaves in the database: the real routes (generate-questions, synthesize, refine, traces), the real quota,
 // trace and security-log SQL on an in-memory Postgres, as the limited app role. Only the AI, sign-in and rate limiter are faked.
 // Rules: agent-sync/SMART-CHECK-0-RULES.md, section 7.
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -21,10 +21,16 @@ vi.mock('../../api/_lib/rateLimiter.js', () => ({ enforceRateLimit: async () => 
 vi.mock('../../api/_lib/ai.js', async (original) => ({ ...(await original<object>()), executeAiCompletion: ai }));
 
 import generateQuestions from '../../api/ai/generate-questions';
+import refine from '../../api/ai/refine';
+import synthesize from '../../api/ai/synthesize';
+import { goodDocument } from '../../api/_lib/__tests__/goodDocument';
 import traces from '../../api/traces/index';
 
 const PGlite = await loadPglite();
 const IDEA = 'my zebra sentence nobody may store';
+const MODEL = 'Google Gemini Flash (latest) (gemini-flash-latest)';
+const MARKER = { needs_support: 'BEDROCK_NEEDS_SUPPORT', not_allowed: 'BEDROCK_NOT_ALLOWED', not_a_request: 'BEDROCK_NO_CHANGE' } as const;
+type Marker = keyof typeof MARKER;
 
 describe.skipIf(!PGlite)('what a refused request leaves in the database', () => {
   let db: any;
@@ -32,6 +38,7 @@ describe.skipIf(!PGlite)('what a refused request leaves in the database', () => 
     const res: any = { statusCode: 200, headersSent: false };
     res.status = (code: number) => ((res.statusCode = code), res);
     res.json = (value: unknown) => ((res.body = value), res);
+    res.writeHead = (code: number) => ((res.statusCode = code), (res.headersSent = true), res);
     for (const name of ['setHeader', 'on', 'once', 'off', 'write', 'end']) res[name] = () => res;
     await (handler as (req: unknown, res: unknown) => Promise<unknown>)({ method: 'POST', headers: {}, query: {}, body }, res);
     await new Promise((done) => setTimeout(done, 50)); // rows are written after the answer
@@ -40,6 +47,19 @@ describe.skipIf(!PGlite)('what a refused request leaves in the database', () => 
   const ask = (intent: string, force = false) => {
     ai.mockResolvedValue({ text: JSON.stringify({ intent, clarity: 'vague', questions: [] }), model: 'm' });
     return call(generateQuestions, { ideaText: IDEA, targetType: 'coding-agent', responseVersion: 2, force });
+  };
+  /** The AI gives this answer instead of a document, in one piece or word by word. */
+  const answers = (text: string) => ai.mockImplementation(async (_p: string, _s: string, _u: unknown, onToken?: (t: string) => void) => {
+    onToken?.(text);
+    return { text, model: MODEL };
+  });
+  const synth = (text: string, stream = false) => {
+    answers(text);
+    return call(synthesize, { ideaText: IDEA, targetType: 'writing', answers: [{ questionId: 'q1', value: 'zebra answer' }], questions: [], stream });
+  };
+  const change = (text: string) => {
+    answers(text);
+    return call(refine, { currentPrompt: goodDocument('writing', 'zebra'), instruction: IDEA });
   };
   const stored = async () => (await rows(db, `SELECT status FROM "Trace" ORDER BY created_at, id`)).map((r: any) => r.status);
   /** Every row of every table, as text. */
@@ -72,17 +92,65 @@ describe.skipIf(!PGlite)('what a refused request leaves in the database', () => 
       for (const intent of ['needs_support', 'not_allowed', 'off_topic', 'not_a_request']) {
         for (const force of [false, true]) await ask(intent, force);
       }
+      for (const marker of Object.keys(MARKER) as Marker[]) {
+        await db.query('DELETE FROM "QuotaEvent"'); // the free limit is not what is tested here
+        for (const refused of [await synth(MARKER[marker]), await synth(MARKER[marker], true), await change(MARKER[marker])]) {
+          expect(refused.body, marker).toMatchObject({ reason: marker }); // it did reach the AI and was refused
+        }
+      }
     }
     await db.query('RESET ROLE');
-    expect((await rows(db, `SELECT count(*)::int n FROM "Trace"`))[0].n).toBeGreaterThan(0); // the routes did write
-    expect(await everything()).not.toMatch(/needs[\s_-]*support|zebra/i);
+    // the routes did write: 8 question requests and 9 refusals of the signed-in user
+    expect((await rows(db, `SELECT count(*)::int n FROM "Trace"`))[0].n).toBe(17);
+    expect(await everything()).not.toMatch(/needs[\s_-]*support|zebra|BEDROCK_/i);
   });
 
-  // Turns red when Backend's part (OPEN-0151) is merged: change `it.fails` to `it`.
-  it.fails('each decision arrives under its name, and needs_support as not_a_request', async () => {
+  it('each decision arrives under its name, and needs_support as not_a_request', async () => {
     for (const intent of ['off_topic', 'not_allowed', 'needs_support', 'not_a_request']) await ask(intent);
     expect((await stored()).sort()).toEqual(['not_a_request', 'not_a_request', 'not_allowed', 'off_topic']);
     expect(await rows(db, `SELECT event_type FROM "SecurityLog"`)).toEqual([{ event_type: 'CONTENT_NOT_ALLOWED' }]);
+  });
+
+  it.each([
+    ['question step, "Continue anyway"', (marker: Marker) => ask(marker, true)],
+    ['synthesize', (marker: Marker) => synth(MARKER[marker])],
+    ['synthesize as a stream', (marker: Marker) => synth(MARKER[marker], true)],
+    ['refine', (marker: Marker) => change(MARKER[marker])],
+  ])('%s: needs_support is stored as an answered request, because only that is ordinary there', async (name, send) => {
+    for (const [marker, status] of [['needs_support', 'success'], ['not_allowed', 'not_allowed'], ['not_a_request', 'not_a_request']] as const) {
+      if (marker === 'not_a_request' && name.startsWith('question')) continue; // "Continue anyway" overrules exactly this one
+      await db.query('DELETE FROM "Trace"');
+      await send(marker);
+      expect(await stored(), marker).toEqual([status]);
+    }
+    expect(await rows(db, `SELECT event_type FROM "SecurityLog"`)).toEqual([{ event_type: 'CONTENT_NOT_ALLOWED' }]);
+  });
+
+  it('the usage record of someone in danger looks like the one of a finished document or change', async () => {
+    const shape = async (send: () => Promise<unknown>) => {
+      await db.query('DELETE FROM "Trace"');
+      await send();
+      return rows(db, `SELECT node_origin, model_target, status, target_type, depth, prompt_version, quality_status, left(id, 4) AS id FROM "Trace"`);
+    };
+    const document = await shape(() => synth(goodDocument('writing')));
+    expect(document).toMatchObject([{ status: 'success', target_type: 'writing', quality_status: 'passed', model_target: MODEL, id: 'TRC-' }]);
+    expect(await shape(() => synth(MARKER.needs_support))).toEqual(document);
+    const changed = await shape(() => change(`<updated_prompt>\n${goodDocument('writing')}\n</updated_prompt>`));
+    expect(changed).toMatchObject([{ status: 'success', target_type: null }]);
+    expect(await shape(() => change(MARKER.needs_support))).toEqual(changed);
+  });
+
+  it('CONTENT_NOT_ALLOWED: the account or the IP address, never both, and a fixed message, from all three routes', async () => {
+    for (const user of ['ua', null]) {
+      state.user = user;
+      await db.query('DELETE FROM "SecurityLog"');
+      await ask('not_allowed');
+      await synth(MARKER.not_allowed);
+      await change(MARKER.not_allowed);
+      const message = 'A request was refused because its content is not allowed';
+      expect(await rows(db, `SELECT user_id, ip_address, endpoint, message FROM "SecurityLog" ORDER BY endpoint`)).toEqual(
+        ['ai/generate-questions', 'ai/refine', 'ai/synthesize'].map((endpoint) => ({ user_id: user, ip_address: user ? null : '203.0.113.7', endpoint, message })));
+    }
   });
 
   it('a signed-in user cannot fake a refusal through POST /api/traces, nor change the shares of the report', async () => {

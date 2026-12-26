@@ -93,7 +93,13 @@ RLS would make Postgres itself refuse rows that belong to another user, as a sec
 These grants are inside a block that runs only when the tables exist, so `roles.sql` still runs cleanly on a
 database without 0021 (a half-applied rights run would leave the app without rights, because every run first revokes
 everything). Run `node db/migrate.mjs roles --yes --host <host>` again right after applying 0021.
-The final check now has 20 lines; the last three are these tables (they show `ok` when the table does not exist yet).
+The final check has a line for each of these tables (it shows `ok` when the table does not exist yet).
+
+## Ratings (migration 0022)
+`"PromptRating"`: SELECT, DELETE (180-day cleanup), INSERT of `id, user_id, trace_id, rating, reasons` only, UPDATE of
+`rating, reasons, updated_at` only. The other columns are filled by the database from the usage record, so the app
+cannot invent them. If `roles` is not run again after 0022, ratings answer 503 and the daily cleanup skips this table;
+nothing else is affected. The final check now has 21 lines.
 
 ## What the role's time limits are (and are not)
 `statement_timeout = 20s`, `lock_timeout = 5s`, `idle_in_transaction_session_timeout = 30s` (set on the role by

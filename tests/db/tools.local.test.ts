@@ -24,7 +24,7 @@ describe.skipIf(!PGlite)('growth report (db/stats.mjs)', () => {
     const s = await collectStats(neonLike(db));
     expect(s.warnings).toEqual([]);
     expect(s.tables.map((t: any) => t.name)).toEqual(['User', 'Prompt', 'BranchingTree', 'Trace', 'SecurityLog', 'QuotaEvent', 'IdempotencyKey',
-      'WorkflowVersion', 'WorkflowRun', 'WorkflowShare']);
+      'WorkflowVersion', 'WorkflowRun', 'WorkflowShare', 'PromptRating']);
     expect(s.tables.find((t: any) => t.name === 'User').rows).toBe(2);
   });
 

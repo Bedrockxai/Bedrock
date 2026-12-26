@@ -29,7 +29,7 @@ export async function anonymize(sql) {
   // Branching v2 (migration 0021). A copy without 0021 has none of these tables.
   //   versions: full copies of workflows (may hold prompt text) -> emptied like "BranchingTree", count kept;
   //   share links: their tokens open the PRODUCTION copy of a workflow -> deleted;
-  //   run records: counts, node types and times only (no text) -> kept as they are.
+  //   run records: counts, node types and times only (no text) -> kept as they are. Same for "PromptRating" (0022).
   const [v2] = await sql.query(`SELECT to_regclass('public."WorkflowVersion"') IS NOT NULL AS versions,
     to_regclass('public."WorkflowShare"') IS NOT NULL AS shares`);
   const results = await sql.transaction((tx) => [
@@ -58,7 +58,7 @@ export async function anonymize(sql) {
           SELECT c.conrelid::regclass::text AS tbl FROM pg_constraint c
           WHERE c.contype = 'f' AND c.confrelid = '"User"'::regclass
             AND c.conrelid::regclass::text NOT IN ('"Prompt"', '"BranchingTree"', '"Trace"', '"SecurityLog"',
-                                                   '"WorkflowVersion"', '"WorkflowRun"', '"WorkflowShare"')
+                                                   '"WorkflowVersion"', '"WorkflowRun"', '"WorkflowShare"', '"PromptRating"')
         LOOP
           EXECUTE format('DELETE FROM %s', r.tbl);
         END LOOP;

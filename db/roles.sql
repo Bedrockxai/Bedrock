@@ -111,6 +111,17 @@ BEGIN
   END IF;
 END $$;
 -- migrate:break
+-- Ratings (migration 0022), only when the table exists. Add: these five columns; type, length, model and version are
+-- copied from the usage record by the database. Change: a second rating replaces the first. Delete: the daily cleanup.
+DO $$
+BEGIN
+  IF to_regclass('public."PromptRating"') IS NOT NULL THEN
+    EXECUTE 'GRANT SELECT, DELETE ON "PromptRating" TO bedrock_app';
+    EXECUTE 'GRANT INSERT (id, user_id, trace_id, rating, reasons) ON "PromptRating" TO bedrock_app';
+    EXECUTE 'GRANT UPDATE (rating, reasons, updated_at) ON "PromptRating" TO bedrock_app';
+  END IF;
+END $$;
+-- migrate:break
 --
 -- Final check: one row per expected right. The runner prints them and fails if any is wrong.
 SELECT c.item, c.ok FROM (VALUES
@@ -153,5 +164,13 @@ SELECT c.item, c.ok FROM (VALUES
        has_table_privilege('bedrock_app', '"WorkflowShare"', 'SELECT') AND has_table_privilege('bedrock_app', '"WorkflowShare"', 'INSERT')
        AND has_column_privilege('bedrock_app', '"WorkflowShare"', 'revoked_at', 'UPDATE') AND has_column_privilege('bedrock_app', '"WorkflowShare"', 'view_count', 'UPDATE')
        AND NOT has_column_privilege('bedrock_app', '"WorkflowShare"', 'token', 'UPDATE') AND NOT has_column_privilege('bedrock_app', '"WorkflowShare"', 'workflow_id', 'UPDATE')
-       AND NOT has_column_privilege('bedrock_app', '"WorkflowShare"', 'user_id', 'UPDATE') AND NOT has_table_privilege('bedrock_app', '"WorkflowShare"', 'DELETE') END)
+       AND NOT has_column_privilege('bedrock_app', '"WorkflowShare"', 'user_id', 'UPDATE') AND NOT has_table_privilege('bedrock_app', '"WorkflowShare"', 'DELETE') END),
+  -- 0022
+  ('PromptRating: read / add / replace / delete, never move or relabel',
+     CASE WHEN to_regclass('public."PromptRating"') IS NULL THEN true ELSE
+       has_table_privilege('bedrock_app', '"PromptRating"', 'SELECT') AND has_table_privilege('bedrock_app', '"PromptRating"', 'DELETE')
+       AND has_column_privilege('bedrock_app', '"PromptRating"', 'rating', 'INSERT') AND has_column_privilege('bedrock_app', '"PromptRating"', 'trace_id', 'INSERT')
+       AND has_column_privilege('bedrock_app', '"PromptRating"', 'rating', 'UPDATE') AND has_column_privilege('bedrock_app', '"PromptRating"', 'reasons', 'UPDATE')
+       AND NOT has_column_privilege('bedrock_app', '"PromptRating"', 'target_type', 'INSERT') AND NOT has_column_privilege('bedrock_app', '"PromptRating"', 'user_id', 'UPDATE')
+       AND NOT has_column_privilege('bedrock_app', '"PromptRating"', 'trace_id', 'UPDATE') AND NOT has_column_privilege('bedrock_app', '"PromptRating"', 'target_type', 'UPDATE') END)
 ) AS c(item, ok);

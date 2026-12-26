@@ -3,10 +3,11 @@
 // so the end is what tells two accounts apart) and never shown with emails or names.
 // Retention rules mirror purge_old_logs() (0004): quota rows 1 day, quota log lines 1 day, other logs 90 days,
 // traces 90 days, expired idempotency keys. Branching v2 run records (0021): 90 days, runs_purge in db/PAGING.md.
+// Ratings (0022): 180 days, purge_old_logs().
 // Tables of a migration that is not applied yet are listed as missing and skipped.
 
 export const TABLES = ['User', 'Prompt', 'BranchingTree', 'Trace', 'SecurityLog', 'QuotaEvent', 'IdempotencyKey',
-  'WorkflowVersion', 'WorkflowRun', 'WorkflowShare'];
+  'WorkflowVersion', 'WorkflowRun', 'WorkflowShare', 'PromptRating'];
 export const WARN = {
   securityLogRows: 1_000_000,
   traceRows: 2_000_000,
@@ -54,6 +55,9 @@ export async function collectStats(sql) {
     out.last24h.workflowRuns = Number(r.recent);
     out.overdue.workflowRuns = Number(r.late);
     out.oldestDays.workflowRuns = Number(r.d);
+  }
+  if (has('PromptRating')) {
+    out.overdue.ratings = Number((await sql.query(`SELECT count(*) AS n FROM "PromptRating" WHERE created_at < now() - interval '180 days'`))[0].n);
   }
   if (has('User')) {
     out.last24h.newUsers = Number((await sql.query(`SELECT count(*) AS n FROM "User" WHERE created_at > (now() AT TIME ZONE 'UTC') - interval '24 hours'`))[0].n);

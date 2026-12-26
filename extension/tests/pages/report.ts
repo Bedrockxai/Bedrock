@@ -5,6 +5,8 @@ export interface Report {
   submits: number;
   /** The text in the editor's own model, not what the page shows. */
   text(): string;
+  /** Gives the editor a text without any typing, as if the person had written it. Only where a test needs it. */
+  put?(text: string): void;
 }
 declare global {
   interface Window {

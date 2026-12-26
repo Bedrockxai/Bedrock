@@ -76,6 +76,12 @@ async function replace(field: HTMLElement, text: string, way: Way): Promise<bool
     field.dispatchEvent(new InputEvent('beforeinput', { inputType: 'deleteContentBackward', bubbles: true, cancelable: true }));
     if (hasText(field) && way === 'command') doc.execCommand('delete');
   } else if (way === 'command') {
+    // The old text goes first, in a step of its own. ProseMirror compares old and new, and when only a line break is new
+    // it takes that for a press of Enter, which sends the message in a chat. An empty box leaves nothing to compare
+    if (hasText(field)) {
+      doc.execCommand('delete');
+      if (!(await settled(field, '', 300))) return false;
+    }
     // Marked as outdated, but there is no other way to type into an editor, and every browser has it
     doc.execCommand('insertText', false, text);
   } else {

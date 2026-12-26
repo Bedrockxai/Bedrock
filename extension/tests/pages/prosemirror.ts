@@ -52,3 +52,7 @@ const view = new EditorView(place, {
   state: EditorState.create({ schema, plugins: [history(), keymap({ 'Mod-z': undo, 'Mod-y': redo, 'Shift-Enter': breakLine, Enter: send }), keymap(baseKeymap)] }),
   attributes: { class: 'box', role: 'textbox', 'aria-label': 'Message' },
 });
+report.put = (text) => {
+  const lines = text.split('\n').map((line) => schema.node('paragraph', null, line ? [schema.text(line)] : []));
+  view.dispatch(view.state.tr.replaceWith(0, view.state.doc.content.size, lines));
+};

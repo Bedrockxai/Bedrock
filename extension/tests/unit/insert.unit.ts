@@ -4,14 +4,14 @@ import { canReplace, looksInserted, piecesOf, writeField } from '../../src/sites
 import { readField } from '../../src/sites/read';
 import { get, page } from './dom';
 
-/** The test page has no typing commands, so each test says what its editor does. */
+/** The test page has no typing commands, so each test says what its editor does. Deleting works, unless the test has its own way. */
 function editor(html: string, on: { typed?: (text: string) => void; pasted?: (text: string) => void; removed?: () => void } = {}) {
   page(html);
   const field = get('#e');
   const pastes: string[] = [];
   const command = vi.fn((name: string, _: boolean, text = '') => {
     if (name === 'insertText') on.typed?.(text);
-    if (name === 'delete') on.removed?.();
+    if (name === 'delete') (on.removed ?? (() => show('')))();
     return true;
   });
   Object.assign(document, { execCommand: command });
@@ -81,6 +81,20 @@ describe('rich editors', () => {
     const e = editor('<div id="e" class="ProseMirror" contenteditable="true"><p>old</p></div>', { typed: (t) => e.show(t) });
     expect(await writeField(e.field, 'one\ntwo')).toEqual({ status: 'inserted', method: 'command' });
     expect(readField(e.field)).toBe('one\ntwo');
+  });
+
+  it('takes the old text out in a step of its own, so that no editor sees only a new line break', async () => {
+    const shown: string[] = [];
+    const e = editor('<div id="e" class="ProseMirror" contenteditable="true"><p>one</p><p>two</p></div>', { typed: (t) => (shown.push(readField(e.field)), e.show(t)) });
+    expect(await writeField(e.field, 'one\n\ntwo')).toEqual({ status: 'inserted', method: 'command' });
+    expect(e.command.mock.calls.map(([name]) => name)).toEqual(['delete', 'insertText']);
+    expect(shown).toEqual(['']);
+  });
+
+  it('does not type over a text that cannot be taken out', async () => {
+    const e = editor('<div id="e" class="ProseMirror" contenteditable="true"><p>old</p></div>', { removed: () => undefined, typed: (t) => e.show(t), pasted: (t) => e.show(t) });
+    expect(await writeField(e.field, 'one\ntwo')).toEqual({ status: 'inserted', method: 'paste' });
+    expect(e.command.mock.calls.map(([name]) => name)).toEqual(['delete']);
   });
 
   it('pastes when typing does nothing', async () => {

@@ -2,7 +2,7 @@
 
 This page says what was seen on the real sites. "not tested" means that nobody has looked yet, not that it is broken.
 
-All tests so far: 2026-12-25, Windows 11, Chrome 159, Edge 159 and Firefox 162. Signed out, without any account. Nothing was sent. The questions and the prompt came from a stand-in for Bedrock's server, so nobody's allowance was used. After the fixes of the security review the wide rows of Bolt and v0 were tried again on 2026-12-26 in Chrome and Firefox, with the same result. Edge was not tried again; it gets the same files as Chrome.
+All tests so far: 2026-12-25, Windows 11, Chrome 159, Edge 159 and Firefox 162. Signed out, without any account. Nothing was sent. The questions and the prompt came from a stand-in for Bedrock's server, so nobody's allowance was used. After the fixes of the security review the wide rows of Bolt and v0 were tried again on 2026-12-26 in Chrome and Firefox, with the same result. Edge was not tried again. Its package differs from Chrome's only in the name of the browser in `background.js`.
 
 | Site | State | Chrome | Edge | Firefox | Button placed | Read | Insert | Undo | Long prompt | Notes, date |
 |---|---|---|---|---|---|---|---|---|---|---|

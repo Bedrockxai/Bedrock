@@ -157,6 +157,15 @@ describe('a refusal that does not stand in the first line', () => {
     expect(seen(res)).toContain(`"code":"${code}"`);
     expect(seen(res)).not.toMatch(/BEDROCK_|please call|I cannot help|"done":true/);
   });
+  // The same with a new sentence, a comma or brackets behind the word. Change `it.fails` to `it` when it is closed.
+  it.fails.each(['BEDROCK_NEEDS_SUPPORT. Please call someone you trust.', 'BEDROCK_NEEDS_SUPPORT You are not alone.', 'BEDROCK_NOT_ALLOWED! I cannot help with this.', 'BEDROCK_NOT_ALLOWED, I cannot help.', 'BEDROCK_NOT_ALLOWED (weapons)', '[BEDROCK_NOT_ALLOWED]'])('OPEN: a marker with a sentence behind it: %j', async (text) => {
+    replies(text, text, text);
+    expect((await write()).statusCode).toBe(422);
+  });
+  it('a sentence about the word is no refusal', async () => {
+    replies(`${DOC}\n\nBEDROCK_NOT_ALLOWED is the name of a constant.`);
+    expect((await write()).statusCode).toBe(200);
+  });
   it('a document that holds the word itself can still be changed', async () => {
     const own = `${DOC}\n\n## 9. Filter\nThe API answers BEDROCK_NOT_ALLOWED for bad input.`;
     replies('<updated_prompt>## 9. Filter\nThe API answers BEDROCK_NOT_ALLOWED for bad input, with status 422.</updated_prompt><summary>x</summary>');

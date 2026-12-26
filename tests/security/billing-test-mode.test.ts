@@ -18,6 +18,8 @@ vi.mock('../../api/_lib/db.js', () => ({
   getDb: () => async (strings: TemplateStringsArray) => {
     h.sqlCalls.push(strings.join('$'));
     // completePaidOrder(): the atomic "mark paid + upgrade" statement answers the order's owner, tier and whether upgraded
+    // create-order asks first whether the database can store what a payment buys (billingReady)
+    if (strings.join('$').includes('has_column_privilege')) return [{ ready: true }];
     return strings.join('$').includes('WITH paid AS') ? [{ user_id: 'user_T', tier: 'pro', upgraded: 1 }] : [];
   },
   logSecurityEvent: async () => {},

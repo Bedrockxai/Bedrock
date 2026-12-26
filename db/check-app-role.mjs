@@ -102,6 +102,11 @@ const works = {
     `INSERT INTO "WorkflowShare"(token,workflow_id,user_id) VALUES ('${P}_share_token_0123456789abcdef','${P}_sw','${P}') ON CONFLICT (workflow_id) WHERE revoked_at IS NULL DO NOTHING`,
     `UPDATE "WorkflowShare" SET view_count = view_count + 1 WHERE token = '${P}_share_token_0123456789abcdef' AND revoked_at IS NULL RETURNING workflow_id`,
     `UPDATE "WorkflowShare" SET revoked_at = now() WHERE workflow_id = '${P}_sw' AND user_id = '${P}' AND revoked_at IS NULL`],
+  // 0022 ratings (needs migration 0022 and roles.sql run again after it)
+  'rating: labelled trace, rate, rate again, cleanup': [newUser,
+    `INSERT INTO "Trace"(id,user_id,node_origin,model_target,tokens_used,latency_ms,status,created_at,target_type,depth,prompt_version,quality_status) VALUES ('${P}_tr','${P}','n','m',1,1,'success',now(),'writing','short','2026-12-a','passed')`,
+    ...['up', 'down'].map((r) => `INSERT INTO "PromptRating"(id,user_id,trace_id,rating,reasons) VALUES ('${P}_${r}','${P}','${P}_tr','${r}','{}') ON CONFLICT (user_id, trace_id) DO UPDATE SET rating = EXCLUDED.rating, reasons = EXCLUDED.reasons, updated_at = now() RETURNING rating`),
+    `DELETE FROM "PromptRating" WHERE id IN (SELECT id FROM "PromptRating" WHERE created_at < now() - interval '180 days' LIMIT 5000)`],
 };
 const refused = {
   'read password_hash': `SELECT password_hash FROM "User" LIMIT 1`,
@@ -127,6 +132,9 @@ const refused = {
   'edit a run record': `UPDATE "WorkflowRun" SET status = 'success' WHERE id = '${P}'`,
   'move a share link to another workflow': `UPDATE "WorkflowShare" SET workflow_id = '${P}' WHERE token = '${P}'`,
   'delete a share link': `DELETE FROM "WorkflowShare" WHERE token = '${P}'`,
+  // 0022
+  'move a rating to another account': `UPDATE "PromptRating" SET user_id = '${P}' WHERE id = '${P}'`,
+  'relabel a rating': `UPDATE "PromptRating" SET target_type = 'other' WHERE id = '${P}'`,
 };
 
 async function attempt(statements) {

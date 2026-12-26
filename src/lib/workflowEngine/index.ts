@@ -20,5 +20,5 @@ export { evaluateLegacy, evaluateRule, evaluateGroup, type ConditionOutcome, typ
 export { toList, splitLines, applyArrayOp, filterMatches } from './arrays';
 export { getPath, parsePath, parseJsonSafe, stringifyValue } from './jsonPath';
 export { applyLegacyTemplate, applyExtendedTemplate, findTemplateNames, VARIABLE_NAME_RE } from './template';
-export { detectKind, makeResult, makeError, ERROR_TEXT, EngineError } from './result';
+export { detectKind, makeResult, makeError, toEngineError, ERROR_TEXT, EngineError } from './result';
 export { ENGINE_LIMITS, resolveLimits, DEFAULT_MODEL_ID, LEGACY_SKIP_TEXT, UPSTREAM_FAILED_SKIP_TEXT } from './limits';

@@ -332,7 +332,7 @@ function SmoothScroll() {
 
 function App() {
   const isDesktop = isDesktopApp();
-  const isHashRouted = isDesktop || (typeof window !== 'undefined' && Boolean(window.location.hash));
+  const isHashRouted = isDesktop || (typeof window !== 'undefined' && window.location.hash.startsWith('#/'));
   const RouterComponent = isHashRouted ? HashRouter : BrowserRouter;
 
   useEffect(() => {

@@ -56,7 +56,6 @@ export function RefinementInput({ onSubmit, className }: RefinementInputProps) {
     isFreeTier,
     isWeeklyLimitReached,
     isLimitReached,
-    recordPromptUsage,
   } = usePromptQuota();
 
   const [showQuotaModal, setShowQuotaModal] = useState(false);
@@ -157,12 +156,6 @@ export function RefinementInput({ onSubmit, className }: RefinementInputProps) {
         return;
       }
 
-      const allowed = recordPromptUsage(1);
-      if (!allowed) {
-        setShowQuotaModal(true);
-        return;
-      }
-
       onSubmit(input, model);
       setInput('');
       setFiles([]);
@@ -199,7 +192,7 @@ export function RefinementInput({ onSubmit, className }: RefinementInputProps) {
       }}
       style={{ zIndex: isModelDropdownOpen ? 90 : 30 }}
       className={cn(
-        "glass-card relative flex flex-col w-full mx-auto border border-white/[0.09] rounded-3xl shadow-[0_24px_60px_-12px_rgba(0,0,0,0.95)] focus-within:border-white/20 focus-within:ring-1 focus-within:ring-white/10 cursor-pointer transition-colors duration-300",
+        "ph-no-capture glass-card relative flex flex-col w-full mx-auto border border-white/[0.09] rounded-3xl shadow-[0_24px_60px_-12px_rgba(0,0,0,0.95)] focus-within:border-white/20 focus-within:ring-1 focus-within:ring-white/10 cursor-pointer transition-colors duration-300",
         expanded ? "overflow-visible" : "overflow-hidden",
         className
       )}

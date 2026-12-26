@@ -1,7 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { authenticateRequest } from '../_lib/auth.js';
 import { sanitizeAndDelimitPrompt, checkPromptInjection, reserveQuota, releaseQuota, sendQuotaDenied, recordExecutionTrace } from '../_lib/security.js';
-import { executeAiCompletion, AI_OUTPUT_BUDGET, tokensForTrace, type QuestionOutput } from '../_lib/ai.js';
+import { executeAiCompletion, AI_OUTPUT_BUDGET, tokensForTrace, type QuestionOutput, type TokenUsage } from '../_lib/ai.js';
 import {
   INPUT_LIMITS,
   readTextField,
@@ -17,10 +17,10 @@ import {
   afterResponse,
 } from '../_lib/aiHttp.js';
 import { enforceRateLimit, getClientIp } from '../_lib/rateLimiter.js';
-import { fallbackQuestionsFor, getUseCaseProfile, suggestProfile, parseQuestionReply, type QuestionReply } from '../_lib/useCaseProfiles.js';
-import { ALWAYS_ASK_RULE, FORCED_REQUEST_RULE } from '../_lib/questionPrompts.js';
+import { fallbackQuestionsFor, getUseCaseProfile, suggestProfile, parseQuestionReply, NEUTRAL_QUESTIONS, type AiRefusal, type QuestionReply, type Understanding } from '../_lib/useCaseProfiles.js';
+import { ALWAYS_ASK_RULE, FORCED_REQUEST_RULE, UNDERSTANDING_RULE } from '../_lib/questionPrompts.js';
 import { checkQuestionQuality } from '../_lib/validation.js';
-import { needsDetailAnswer, rejectedIdea, sendNeedsDetailError, type NeedsDetailReason } from '../_lib/ideaGate.js';
+import { canOverride, needsDetailAnswer, recordRefusal, rejectedIdea, sendNeedsDetailError, type NeedsDetailReason } from '../_lib/ideaGate.js';
 
 /** Fewest questions that make a usable step, and the most that are shown, by how clear the idea already is. */
 const QUESTION_COUNT: Record<QuestionReply['clarity'], { min: number; max: number }> = {
@@ -36,7 +36,7 @@ const OLD_CLIENT_MIN_QUESTIONS = 3;
  *
  * responseVersion 2 answers 200 with { status: 'questions', clarity, questions, suggestedProfile? } or
  * { status: 'needs_detail', reason, message, examples, canOverride }. `force: true` ("Continue anyway") overrules the
- * AI's "this is not a request", never the fixed check. Older clients get a plain list of 3 to 4 questions, or 422.
+ * AI's "not_a_request" and "off_topic", never the fixed check, "not_allowed" or "needs_support". Older clients get a plain list of 3 to 4 questions, or 422.
  */
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') {
@@ -68,7 +68,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(400).json({ error: 'ideaText is required' });
   }
 
-  const limitError = firstLengthError([[ideaText, INPUT_LIMITS.idea, 'ideaText']]);
+  const limitError = firstLengthError([[ideaText, INPUT_LIMITS.idea, 'ideaText'], [targetType, INPUT_LIMITS.targetType, 'targetType']]);
   if (limitError) {
     return res.status(400).json({ error: limitError });
   }
@@ -79,7 +79,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const nodeOrigin = force ? 'Wizard.generateQuestions.forced' : 'Wizard.generateQuestions';
   const profile = getUseCaseProfile(targetType);
   const sendNeedsDetail = (reason: NeedsDetailReason) =>
-    isV2 ? res.status(200).json(needsDetailAnswer(reason, profile.id)) : sendNeedsDetailError(res);
+    isV2 ? res.status(200).json(needsDetailAnswer(reason, profile.id)) : sendNeedsDetailError(res, reason);
+  const refuse = (reason: AiRefusal, model?: string, usage?: TokenUsage) => {
+    recordRefusal(reason, { route: 'ai/generate-questions', nodeOrigin, requestId, startTime, ip, userId: user?.id, model, usage });
+    return sendNeedsDetail(reason);
+  };
 
   // Greetings, "test", keyboard mashing: no AI call and no quota (they did count for the rate limits above)
   const junk = rejectedIdea(ideaText, { route: 'ai/generate-questions', requestId, startTime });
@@ -93,10 +97,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   checkPromptInjection(ideaText, user?.id, ip);
 
   const suggestedProfile = suggestProfile(ideaText, targetType);
-  const sendQuestions = (clarity: QuestionReply['clarity'], questions: QuestionOutput[]) =>
-    res.status(200).json(isV2 ? { status: 'questions', clarity, questions, ...(suggestedProfile ? { suggestedProfile } : {}) } : questions);
+  const sendQuestions = (clarity: QuestionReply['clarity'], questions: QuestionOutput[], understanding?: Understanding) =>
+    res.status(200).json(isV2 ? { status: 'questions', clarity, questions, ...(understanding ? { understanding } : {}), ...(suggestedProfile ? { suggestedProfile } : {}) } : questions);
 
-  const systemPrompt = [profile.questionPrompt, force ? FORCED_REQUEST_RULE : '', isV2 ? '' : ALWAYS_ASK_RULE].filter(Boolean).join('\n\n');
+  const systemPrompt = [profile.questionPrompt, isV2 ? UNDERSTANDING_RULE : '', force ? FORCED_REQUEST_RULE : '', isV2 ? '' : ALWAYS_ASK_RULE].filter(Boolean).join('\n\n');
   const safePrompt = sanitizeAndDelimitPrompt(`Selected Profile: ${profile.name}\n\nProject Idea: ${ideaText}`);
 
   // Known once the model has answered, so a failure after that (unusable answer) is stored with its model
@@ -113,21 +117,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // One call decides and asks. The answer is checked, never trusted: the user's text may have steered it.
     const reply = parseQuestionReply(text);
 
-    if (reply.intent === 'not_a_request' && !force) {
-      // The model answered (a paid call), so the quota unit stays used
-      if (user?.id) {
-        afterResponse(recordExecutionTrace({
-          userId: user.id,
-          nodeOrigin: 'Wizard.generateQuestions',
-          modelTarget: model,
-          tokensUsed: tokensForTrace(usage, 400),
-          latencyMs: Date.now() - startTime,
-          status: 'not_a_request',
-        }));
-      }
-      logAiRequest({ route: 'ai/generate-questions', requestId, outcome: 'rejected_input', code: 'not_a_request', latencyMs: Date.now() - startTime, model, ...usageFields(usage) });
-      return sendNeedsDetail('not_a_request');
-    }
+    if (reply.intent !== 'request' && !(force && canOverride(reply.intent))) return refuse(reply.intent, model, usage);
 
     const clarity = force ? 'vague' : reply.clarity;
     const { min, max } = QUESTION_COUNT[clarity];
@@ -161,8 +151,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     logAiRequest({ route: 'ai/generate-questions', requestId, outcome: 'success', latencyMs: Date.now() - startTime, model, ...usageFields(usage) });
-    return sendQuestions(clarity, questions);
+    return sendQuestions(clarity, questions, reply.understanding);
   } catch (err: any) {
+    // Two providers' safety filters blocked the text
+    if (err?.code === 'AI_CONTENT_BLOCKED') return refuse('not_allowed', err.model);
     // 'fallback' when the built-in questions are sent instead, 'aborted' when the user already left
     const aborted = failureOutcome(err) === 'aborted';
     if (!aborted) {
@@ -173,6 +165,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       console.error('[GenerateQuestions] Error:', err?.code || err?.message || 'unknown');
     }
     logAiRequest({ route: 'ai/generate-questions', requestId, outcome: aborted ? 'aborted' : 'fallback', latencyMs: Date.now() - startTime, code: err?.code });
-    return sendQuestions('vague', fallbackQuestionsFor(ideaText, profile));
+    // No JSON at all can be a refusal in plain words ("I can't help with that"): then no specialist questions either
+    return sendQuestions('vague', err?.code === 'QUESTIONS_UNREADABLE' ? NEUTRAL_QUESTIONS : fallbackQuestionsFor(ideaText, profile));
   }
 }

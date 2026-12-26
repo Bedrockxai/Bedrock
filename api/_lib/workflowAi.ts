@@ -3,6 +3,7 @@
  * The AI only proposes; the server builds the real nodes from a fixed list of allowed fields, so the answer can
  * never add a Code node, unknown fields, or more steps than the person's plan allows.
  */
+import { NOT_ALLOWED_LIMITS, NOT_ALLOWED_LIST } from './contentRules.js';
 import { PLAN_NODE_LIMIT, type PlanTier, readJsonArray } from './workflowGraph.js';
 
 export const GENERATE_DEFAULT_MODEL = 'gemini-3.5-flash-lite';
@@ -48,7 +49,11 @@ Types and their fields:
 - "evaluation": AI quality score 0-100. fields: evalCriteria (accuracy|clarity|code_quality|guardrails).
 - "note": a sticky note explaining something. fields: noteText. Notes have no edges.
 ops: contains, not_contains, equals, not_equals, starts_with, ends_with, length_gt, length_lt, is_empty, not_empty, is_json, is_array, num_gt, num_gte, num_lt, num_lte, num_eq, between ("a,b"), array_length_gt, array_length_lt, array_includes, score_gte, score_lt.
-Never use a "code" type. End every path with an "output" step when the step limit allows.`;
+Never use a "code" type. End every path with an "output" step when the step limit allows.
+
+If the request, or a step it needs, asks for anything on this list, answer only {"refused": true}:
+${NOT_ALLOWED_LIST}
+${NOT_ALLOWED_LIMITS}`;
 }
 
 export interface GeneratedWorkflow {

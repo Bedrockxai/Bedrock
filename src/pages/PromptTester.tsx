@@ -11,7 +11,14 @@ import {
 } from 'lucide-react';
 import { AI_AGENTS, AgentIcon } from '../components/ui/RichInput';
 import { cn } from '../lib/utils';
-import { testPromptWithMetrics, type ArenaBenchmarkMetrics } from '../lib/api';
+import {
+  testPromptWithMetrics,
+  isRefusalError,
+  reasonFromRefusalCode,
+  type ArenaBenchmarkMetrics,
+  type NeedsDetailResult,
+} from '../lib/api';
+import { NeedsDetailNotice } from '../components/generator/NeedsDetailNotice';
 import { recordExecutionTrace } from '../lib/telemetry';
 import { openApiKeyModal } from '../lib/apiKeyEvents';
 import { PageTransition } from '../components/layout/PageTransition';
@@ -51,6 +58,8 @@ export default function PromptTester() {
   const [isTesting, setIsTesting] = useState(false);
   const [result1, setResult1] = useState('');
   const [result2, setResult2] = useState('');
+  const [refusal1, setRefusal1] = useState<NeedsDetailResult | null>(null);
+  const [refusal2, setRefusal2] = useState<NeedsDetailResult | null>(null);
   const [metrics1, setMetrics1] = useState<ArenaBenchmarkMetrics | null>(null);
   const [metrics2, setMetrics2] = useState<ArenaBenchmarkMetrics | null>(null);
   const [copied1, setCopied1] = useState(false);
@@ -142,68 +151,75 @@ export default function PromptTester() {
     setIsTesting(true);
     setResult1('');
     setResult2('');
+    setRefusal1(null);
+    setRefusal2(null);
     setMetrics1(null);
     setMetrics2(null);
+
+    const applySideOutcome = (
+      outcome: PromiseSettledResult<{ text: string; metrics: ArenaBenchmarkMetrics }>,
+      node: 'ARENA_MODEL_A' | 'ARENA_MODEL_B',
+      modelId: string,
+      setResult: React.Dispatch<React.SetStateAction<string>>,
+      setMetrics: React.Dispatch<React.SetStateAction<ArenaBenchmarkMetrics | null>>,
+      setRefusal: React.Dispatch<React.SetStateAction<NeedsDetailResult | null>>,
+    ) => {
+      if (outcome.status === 'fulfilled') {
+        setRefusal(null);
+        setResult(outcome.value.text);
+        setMetrics(outcome.value.metrics);
+        recordExecutionTrace({
+          node,
+          model: modelId,
+          tokens: outcome.value.metrics.tokenCount,
+          latency: outcome.value.metrics.latencyMs,
+          status: 'OK',
+        });
+        return;
+      }
+
+      const reasonErr = outcome.reason;
+      const msg = reasonErr?.message || 'Failed';
+      if (isRefusalError(reasonErr)) {
+        const mappedReason = reasonErr?.reason || reasonFromRefusalCode(reasonErr?.code) || 'not_allowed';
+        setResult('');
+        setMetrics(null);
+        setRefusal({
+          status: 'needs_detail',
+          reason: mappedReason,
+          message: msg,
+          examples: [],
+          canOverride: false,
+        });
+        return;
+      }
+
+      setRefusal(null);
+      setResult(`Error: ${msg}`);
+      recordExecutionTrace({
+        node,
+        model: modelId,
+        tokens: 0,
+        latency: 0,
+        status: 'ERR',
+      });
+      if (reasonErr?.isApiKeyError || msg.toLowerCase().includes('api key')) {
+        openApiKeyModal(msg);
+      }
+    };
     
     try {
       const [res1, res2] = await Promise.allSettled([
         testPromptWithMetrics(model1Id, systemPrompt, prompt, (token) => {
           setResult1(prev => prev + token);
-        }),
+        }, 'A'),
         testPromptWithMetrics(model2Id, systemPrompt, prompt, (token) => {
           setResult2(prev => prev + token);
-        })
+        }, 'B')
       ]);
 
-      if (res1.status === 'fulfilled') {
-        setResult1(res1.value.text);
-        setMetrics1(res1.value.metrics);
-        recordExecutionTrace({
-          node: 'ARENA_MODEL_A',
-          model: model1Id,
-          tokens: res1.value.metrics.tokenCount,
-          latency: res1.value.metrics.latencyMs,
-          status: 'OK',
-        });
-      } else {
-        const msg = res1.reason?.message || 'Failed';
-        setResult1(`Error: ${msg}`);
-        recordExecutionTrace({
-          node: 'ARENA_MODEL_A',
-          model: model1Id,
-          tokens: 0,
-          latency: 0,
-          status: 'ERR',
-        });
-        if (res1.reason?.isApiKeyError || msg.toLowerCase().includes('api key')) {
-          openApiKeyModal(msg);
-        }
-      }
-
-      if (res2.status === 'fulfilled') {
-        setResult2(res2.value.text);
-        setMetrics2(res2.value.metrics);
-        recordExecutionTrace({
-          node: 'ARENA_MODEL_B',
-          model: model2Id,
-          tokens: res2.value.metrics.tokenCount,
-          latency: res2.value.metrics.latencyMs,
-          status: 'OK',
-        });
-      } else {
-        const msg = res2.reason?.message || 'Failed';
-        setResult2(`Error: ${msg}`);
-        recordExecutionTrace({
-          node: 'ARENA_MODEL_B',
-          model: model2Id,
-          tokens: 0,
-          latency: 0,
-          status: 'ERR',
-        });
-        if (res2.reason?.isApiKeyError || msg.toLowerCase().includes('api key')) {
-          openApiKeyModal(msg);
-        }
-      }
+      applySideOutcome(res1, 'ARENA_MODEL_A', model1Id, setResult1, setMetrics1, setRefusal1);
+      applySideOutcome(res2, 'ARENA_MODEL_B', model2Id, setResult2, setMetrics2, setRefusal2);
     } catch (err) {
       console.error(err);
     } finally {
@@ -226,6 +242,8 @@ export default function PromptTester() {
   const resetArena = () => {
     setResult1('');
     setResult2('');
+    setRefusal1(null);
+    setRefusal2(null);
     setMetrics1(null);
     setMetrics2(null);
   };
@@ -469,7 +487,7 @@ export default function PromptTester() {
           </p>
 
           {/* Quick Controls Bar */}
-          {(result1 || result2) && (
+          {(result1 || result2 || refusal1 || refusal2) && (
             <div className="flex items-center justify-center gap-3 mt-4">
               <button
                 type="button"
@@ -503,7 +521,7 @@ export default function PromptTester() {
                 onChange={(e) => setSystemPrompt(e.target.value)}
                 data-lenis-prevent="true"
                 rows={3}
-                className="w-full resize-none bg-black/40 border border-white/10 rounded-xl p-3 text-xs text-white placeholder:text-gray-500 focus:outline-none focus:border-copper-500/50 focus:ring-1 focus:ring-copper-500/50 mb-4 custom-scrollbar font-mono backdrop-blur-md shadow-inner relative z-10 transition-colors leading-relaxed"
+                className="ph-no-capture w-full resize-none bg-black/40 border border-white/10 rounded-xl p-3 text-xs text-white placeholder:text-gray-500 focus:outline-none focus:border-copper-500/50 focus:ring-1 focus:ring-copper-500/50 mb-4 custom-scrollbar font-mono backdrop-blur-md shadow-inner relative z-10 transition-colors leading-relaxed"
               />
               
               <div className="flex items-center justify-between mb-2 relative z-10">
@@ -517,7 +535,7 @@ export default function PromptTester() {
                 onChange={(e) => setPrompt(e.target.value)}
                 placeholder="Enter or select a prompt to benchmark head-to-head..."
                 data-lenis-prevent="true"
-                className="w-full flex-1 min-h-[140px] resize-none bg-black/20 border border-white/10 rounded-xl p-3 text-xs text-white placeholder:text-gray-500 focus:outline-none focus:border-copper-500/50 focus:ring-1 focus:ring-copper-500/50 custom-scrollbar font-mono leading-relaxed relative z-10"
+                className="ph-no-capture w-full flex-1 min-h-[140px] resize-none bg-black/20 border border-white/10 rounded-xl p-3 text-xs text-white placeholder:text-gray-500 focus:outline-none focus:border-copper-500/50 focus:ring-1 focus:ring-copper-500/50 custom-scrollbar font-mono leading-relaxed relative z-10"
               />
 
               {/* Quick Presets */}
@@ -651,6 +669,8 @@ export default function PromptTester() {
                         />
                       </div>
                     </div>
+                  ) : refusal1 ? (
+                    <NeedsDetailNotice needsDetail={refusal1} className="mt-0" />
                   ) : result1 ? (
                     <pre className="whitespace-pre-wrap font-mono text-xs text-gray-300 leading-relaxed">
                       {result1}
@@ -766,6 +786,8 @@ export default function PromptTester() {
                         />
                       </div>
                     </div>
+                  ) : refusal2 ? (
+                    <NeedsDetailNotice needsDetail={refusal2} className="mt-0" />
                   ) : result2 ? (
                     <pre className="whitespace-pre-wrap font-mono text-xs text-gray-300 leading-relaxed">
                       {result2}

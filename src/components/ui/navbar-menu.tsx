@@ -39,7 +39,7 @@ export const MenuItem = ({
         <Link
           to={to}
           className={cn(
-            "px-3.5 lg:px-4 py-1.5 lg:py-2 rounded-xl text-xs lg:text-sm font-medium transition-all duration-200 whitespace-nowrap cursor-pointer select-none",
+            "px-2 lg:px-2.5 xl:px-3.5 py-1.5 lg:py-2 rounded-xl text-[11px] lg:text-xs xl:text-sm font-medium transition-all duration-200 whitespace-nowrap cursor-pointer select-none",
             isActive 
               ? "bg-white/15 text-white shadow-sm font-semibold border border-white/15" 
               : "text-gray-400 hover:text-white hover:bg-white/5",
@@ -52,7 +52,7 @@ export const MenuItem = ({
         <motion.p
           transition={{ duration: 0.3 }}
           className={cn(
-            "px-3.5 lg:px-4 py-1.5 lg:py-2 rounded-xl text-xs lg:text-sm font-medium transition-all duration-200 whitespace-nowrap cursor-pointer select-none",
+            "px-2 lg:px-2.5 xl:px-3.5 py-1.5 lg:py-2 rounded-xl text-[11px] lg:text-xs xl:text-sm font-medium transition-all duration-200 whitespace-nowrap cursor-pointer select-none",
             isActive 
               ? "bg-white/15 text-white shadow-sm font-semibold border border-white/15" 
               : "text-gray-400 hover:text-white hover:bg-white/5",
@@ -105,7 +105,7 @@ export const Menu = ({
     <nav
       onMouseLeave={() => setActive(null)}
       className={cn(
-        "pointer-events-auto hidden md:flex items-center gap-1 bg-black/45 p-1.5 rounded-2xl border border-white/10 shadow-lg shadow-black/30 backdrop-blur-xl absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2",
+        "pointer-events-auto hidden md:flex items-center gap-0.5 lg:gap-1 bg-black/45 p-1 lg:p-1.5 rounded-2xl border border-white/10 shadow-lg shadow-black/30 backdrop-blur-xl shrink-0 2xl:absolute 2xl:left-1/2 2xl:top-1/2 2xl:-translate-x-1/2 2xl:-translate-y-1/2",
         className
       )}
     >

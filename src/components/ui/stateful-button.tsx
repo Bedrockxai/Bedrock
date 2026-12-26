@@ -11,8 +11,21 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
 export const Button = ({ className, children, disabled, ...props }: ButtonProps) => {
   const [scope, animate] = useAnimate();
 
+  const animateIfMounted = async (
+    selector: string,
+    keyframes: Parameters<typeof animate>[1],
+    options?: Parameters<typeof animate>[2],
+  ) => {
+    if (!scope.current) return;
+    try {
+      await animate(selector, keyframes, options);
+    } catch {
+      // Ignore animations when the button unmounts mid-flight
+    }
+  };
+
   const animateLoading = async () => {
-    await animate(
+    await animateIfMounted(
       ".loader",
       {
         width: "20px",
@@ -26,7 +39,7 @@ export const Button = ({ className, children, disabled, ...props }: ButtonProps)
   };
 
   const animateSuccess = async () => {
-    await animate(
+    await animateIfMounted(
       ".loader",
       {
         width: "0px",
@@ -37,7 +50,7 @@ export const Button = ({ className, children, disabled, ...props }: ButtonProps)
         duration: 0.2,
       },
     );
-    await animate(
+    await animateIfMounted(
       ".check",
       {
         width: "20px",
@@ -49,7 +62,7 @@ export const Button = ({ className, children, disabled, ...props }: ButtonProps)
       },
     );
 
-    await animate(
+    await animateIfMounted(
       ".check",
       {
         width: "0px",
@@ -70,7 +83,7 @@ export const Button = ({ className, children, disabled, ...props }: ButtonProps)
       await props.onClick?.(event);
       await animateSuccess();
     } catch {
-      await animate(
+      await animateIfMounted(
         ".loader",
         {
           width: "0px",

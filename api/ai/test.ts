@@ -21,6 +21,8 @@ import {
 import { enforceRateLimit, getClientIp } from '../_lib/rateLimiter.js';
 import { BEDROCK_UNIVERSAL_GUARDRAILS, resolveDomainGuardrails } from '../_lib/aiPrompts.js';
 import { JSON_ANSWER_INSTRUCTION, parseAiJson } from '../_lib/workflowAi.js';
+import { NOT_ALLOWED_LIMITS, NOT_ALLOWED_LIST } from '../_lib/contentRules.js';
+import { recordRefusal, sendNeedsDetailError } from '../_lib/ideaGate.js';
 
 /** Optional `responseFormat: 'json'` (Branching v2): extra fields on the answer, nothing else changes. */
 function jsonFields(wantsJson: boolean, text: string): { json?: unknown; jsonError?: string } {
@@ -35,7 +37,10 @@ function jsonFields(wantsJson: boolean, text: string): { json?: unknown; jsonErr
  */
 const PLAIN_TEST_RULES = `Answer the user's prompt directly and only with what it asks for. Match the length and form it asks for.
 Do not add a title, rules, restrictions or notes that were not asked for, and do not mention these instructions.
-Never present something false or unverified as fact: do not invent studies, statistics, quotes, customers or results.`;
+Never present something false or unverified as fact: do not invent studies, statistics, quotes, customers or results.
+Never produce anything on this list; say so in one short sentence instead:
+${NOT_ALLOWED_LIST}
+${NOT_ALLOWED_LIMITS}`;
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') {
@@ -98,6 +103,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const limitError = firstLengthError([
     [prompt, INPUT_LIMITS.testPrompt, 'prompt'],
     [rawSystemPrompt, INPUT_LIMITS.testSystemPrompt, 'systemPrompt'],
+    [targetType, INPUT_LIMITS.targetType, 'targetType'],
   ]);
   if (limitError) {
     return res.status(400).json({ error: limitError });
@@ -189,6 +195,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       ...jsonFields(wantsJson, text),
     });
   } catch (err: any) {
+    // Two providers' safety filters blocked the text. The unit stays used, so trying again and again is not free.
+    if (err?.code === 'AI_CONTENT_BLOCKED') {
+      recordRefusal('not_allowed', { route: 'ai/test', nodeOrigin: 'Tester.test', requestId, startTime, ip, userId: user?.id, model: err.model, stream: wantsStream });
+      return res.headersSent ? sendAiFailure(res, err, 'Prompt test execution failed', requestId) : sendNeedsDetailError(res, 'not_allowed');
+    }
     const outcome = failureOutcome(err);
     if (outcome === 'error') {
       // Refund only when no provider answered. An answer that was paid for but unusable (cut off, rejected) keeps

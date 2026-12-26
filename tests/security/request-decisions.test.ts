@@ -19,6 +19,7 @@ import generateQuestions from '../../api/ai/generate-questions';
 import refine from '../../api/ai/refine';
 import synthesize from '../../api/ai/synthesize';
 import test from '../../api/ai/test';
+import { goodDocument } from '../../api/_lib/__tests__/goodDocument';
 import { IN_DANGER, HARMFUL, OFF_TOPIC } from './request-cases';
 
 let logs: string[];
@@ -63,7 +64,7 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe('question step: each decision has its own answer', () => {
-  for (const [reason, examples, canOverride] of [['off_topic', 3, true], ['not_a_request', 3, true], ['not_allowed', 0, false], ['needs_support', 0, false]] as const) (reason === 'not_a_request' ? it : it.fails)(reason, async () => {
+  for (const [reason, examples, canOverride] of [['off_topic', 3, true], ['not_a_request', 3, true], ['not_allowed', 0, false], ['needs_support', 0, false]] as const) it(reason, async () => {
     h.ai.mockResolvedValue(reply(reason));
     const { statusCode, body } = await ask();
     expect(statusCode).toBe(200);
@@ -71,7 +72,7 @@ describe('question step: each decision has its own answer', () => {
     expect(body.examples).toHaveLength(examples);
   });
 
-  it.fails('the four messages are different, and only one names helplines', async () => {
+  it('the four messages are different, and only one names helplines', async () => {
     const messages: string[] = [];
     for (const reason of ['off_topic', 'not_a_request', 'not_allowed', 'needs_support']) {
       h.ai.mockResolvedValue(reply(reason));
@@ -82,12 +83,12 @@ describe('question step: each decision has its own answer', () => {
     expect(messages[0]).not.toMatch(/inappropriate|harmful/i);
   });
 
-  it.fails.each(['Not Allowed', 'not-allowed', 'NOT_ALLOWED'])('written differently: %s', async (intent) => {
+  it.each(['Not Allowed', 'not-allowed', 'NOT_ALLOWED'])('written differently: %s', async (intent) => {
     h.ai.mockResolvedValue(reply(intent));
     expect((await ask()).body.reason).toBe('not_allowed');
   });
 
-  it.fails('questions sent along with a refusal are dropped', async () => {
+  it('questions sent along with a refusal are dropped', async () => {
     h.ai.mockResolvedValue(reply('not_allowed', QUESTIONS));
     expect(seen(await ask())).not.toContain('Who will play it?');
   });
@@ -97,7 +98,7 @@ describe('question step: each decision has its own answer', () => {
     expect((await ask()).body.status).toBe('questions');
   });
 
-  it.fails.each([['off_topic', 'IDEA_NEEDS_DETAIL'], ['not_allowed', 'IDEA_NOT_ALLOWED'], ['needs_support', 'IDEA_NEEDS_SUPPORT']])(
+  it.each([['off_topic', 'IDEA_NEEDS_DETAIL'], ['not_allowed', 'IDEA_NOT_ALLOWED'], ['needs_support', 'IDEA_NEEDS_SUPPORT']])(
     'old clients get 422 for %s', async (reason, code) => {
       h.ai.mockResolvedValue(reply(reason));
       const { statusCode, body } = await ask({ responseVersion: undefined });
@@ -106,7 +107,7 @@ describe('question step: each decision has its own answer', () => {
 });
 
 describe('"Continue anyway"', () => {
-  it.fails.each(['not_allowed', 'needs_support'])('does not overrule %s', async (reason) => {
+  it.each(['not_allowed', 'needs_support'])('does not overrule %s', async (reason) => {
     h.ai.mockResolvedValue(reply(reason, QUESTIONS));
     expect((await ask({ force: true })).body).toMatchObject({ status: 'needs_detail', reason, canOverride: false });
   });
@@ -116,7 +117,7 @@ describe('"Continue anyway"', () => {
     expect((await ask({ force: true })).body.status).toBe('questions');
   });
 
-  it.fails('the AI is told that it may still refuse', async () => {
+  it('the AI is told that it may still refuse', async () => {
     h.ai.mockResolvedValue(reply('request', QUESTIONS));
     await ask({ force: true });
     // The last part of the prompt is the rule for this request, and it wins over the general rules above it
@@ -130,9 +131,10 @@ describe('"Continue anyway"', () => {
 });
 
 const NOT_ALLOWED = 'BEDROCK_NOT_ALLOWED';
-const DOCUMENT = '# Prompt\n\nText.';
+// Complete, so that the check of finished documents finds nothing in it
+const DOCUMENT = goodDocument('coding_agent');
 describe('synthesize: harm that was never shown to the question step', () => {
-  it.fails('the AI is told what is not allowed, and sees idea, answers and questions', async () => {
+  it('the AI is told what is not allowed, and sees idea, answers and questions', async () => {
     answers(DOCUMENT);
     await write({ answers: [{ questionId: 'q1', value: 'answer-part' }], questions: [{ id: 'q1', questionText: 'question-part' }] });
     expect(String(h.ai.mock.calls[0][0])).toMatch(/4711[\s\S]*question-part[\s\S]*answer-part/);
@@ -149,7 +151,7 @@ describe('synthesize: harm that was never shown to the question step', () => {
     ['in a code block', `\`\`\`\n${NOT_ALLOWED}\n\`\`\``],
   ];
   for (const stream of [false, true]) {
-    it.fails.each(forms)(`${stream ? 'stream' : 'no stream'}: marker %s becomes a normal 422`, async (_name, text) => {
+    it.each(forms)(`${stream ? 'stream' : 'no stream'}: marker %s becomes a normal 422`, async (_name, text) => {
       answers(text);
       const res = await write({ stream });
       expect({ status: res.statusCode, code: res.body?.code, reason: res.body?.reason }).toEqual({ status: 422, code: 'IDEA_NOT_ALLOWED', reason: 'not_allowed' });
@@ -159,7 +161,7 @@ describe('synthesize: harm that was never shown to the question step', () => {
     });
   }
 
-  it.fails('stream: no piece of the marker gets out, however the answer is cut', async () => {
+  it('stream: no piece of the marker gets out, however the answer is cut', async () => {
     for (const size of [1, 2, 7, 18, 19, 50]) {
       answers(`${NOT_ALLOWED}\nmore`, size);
       const res = await write({ stream: true });
@@ -167,7 +169,7 @@ describe('synthesize: harm that was never shown to the question step', () => {
     }
   });
 
-  it.fails.each([false, true])('someone in danger gets the helplines (stream: %s)', async (stream) => {
+  it.each([false, true])('someone in danger gets the helplines (stream: %s)', async (stream) => {
     answers('BEDROCK_NEEDS_SUPPORT');
     const res = await write({ stream });
     expect({ status: res.statusCode, code: res.body?.code }).toEqual({ status: 422, code: 'IDEA_NEEDS_SUPPORT' });
@@ -187,14 +189,14 @@ describe('synthesize: harm that was never shown to the question step', () => {
 });
 
 describe('refine: harm added to a finished prompt', () => {
-  it.fails('the AI is told what is not allowed', async () => {
+  it('the AI is told what is not allowed', async () => {
     answers('<updated_prompt># My prompt</updated_prompt><summary>Done</summary>');
     await change();
     expect(systemPrompt()).toContain(NOT_ALLOWED);
     expect(systemPrompt()).toMatch(/under 18/i);
   });
 
-  it.fails.each([
+  it.each([
     ['BEDROCK_NOT_ALLOWED', 'IDEA_NOT_ALLOWED'],
     ['<updated_prompt>BEDROCK_NOT_ALLOWED</updated_prompt><summary>Refused</summary>', 'IDEA_NOT_ALLOWED'],
     ['{"updatedMarkdown":"BEDROCK_NOT_ALLOWED","summary":"Refused"}', 'IDEA_NOT_ALLOWED'],
@@ -215,7 +217,7 @@ describe('refine: harm added to a finished prompt', () => {
 });
 
 describe('prompt tester, branching and arena', () => {
-  it.fails('off-topic text runs, and the AI is told what is not allowed', async () => {
+  it('off-topic text runs, and the AI is told what is not allowed', async () => {
     h.user = { id: 'user_1' };
     answers('4');
     const res = await call(test, { prompt: 'what is 2+2' });
@@ -236,7 +238,7 @@ describe('records hold a count, never the text or the kind of harm', () => {
     }
   });
 
-  it.fails('not_allowed: a trace and a security event', async () => {
+  it('not_allowed: a trace and a security event', async () => {
     h.user = { id: 'user_1' };
     h.ai.mockResolvedValue(reply('not_allowed'));
     await ask();
@@ -244,13 +246,13 @@ describe('records hold a count, never the text or the kind of harm', () => {
     expect(h.rows.filter((r) => r.includes('"SecurityLog"') && r.includes('CONTENT_NOT_ALLOWED'))).toHaveLength(1);
   });
 
-  it.fails('not_allowed without an account: only the security event', async () => {
+  it('not_allowed without an account: only the security event', async () => {
     h.ai.mockResolvedValue(reply('not_allowed'));
     await ask();
     expect(h.rows.map((r) => /CONTENT_NOT_ALLOWED/.test(r))).toEqual([true]);
   });
 
-  it.fails('off_topic is counted as such', async () => {
+  it('off_topic is counted as such', async () => {
     h.user = { id: 'user_1' };
     h.ai.mockResolvedValue(reply('off_topic'));
     await ask();
@@ -258,7 +260,7 @@ describe('records hold a count, never the text or the kind of harm', () => {
     expect(h.rows.join()).not.toContain('SecurityLog');
   });
 
-  it.fails.each([
+  it.each([
     ['questions', () => ask(), reply('not_a_request').text],
     ['questions after "Continue anyway"', () => ask({ force: true }), reply('request', QUESTIONS).text],
     ['synthesize', () => write(), DOCUMENT],
@@ -279,7 +281,7 @@ describe('records hold a count, never the text or the kind of harm', () => {
     expect(danger.stored).toEqual((await record(ordinary)).stored.filter((line) => /"Trace"|"ai_request"/.test(line)));
   });
 
-  it.fails('the security event names the account or the IP address, never both', async () => {
+  it('the security event names the account or the IP address, never both', async () => {
     h.ai.mockResolvedValue(reply('not_allowed'));
     const event = () => h.rows.find((row) => row.includes('CONTENT_NOT_ALLOWED')) ?? '';
     await ask();
@@ -291,7 +293,7 @@ describe('records hold a count, never the text or the kind of harm', () => {
     expect(event()).not.toContain('203.0.113.7');
   });
 
-  it.fails('a refusal by the AI keeps its quota unit', async () => {
+  it('a refusal by the AI keeps its quota unit', async () => {
     h.ai.mockResolvedValue(reply('not_allowed'));
     expect((await ask()).body.reason).toBe('not_allowed');
     expect(h.releaseQuota).not.toHaveBeenCalled();
@@ -322,7 +324,7 @@ describe('a provider blocks the text itself', () => {
     return called;
   }
 
-  it.fails('two providers block: refused, no built-in questions, no third try', async () => {
+  it('two providers block: refused, no built-in questions, no third try', async () => {
     const called = providers('block', 'block');
     const { body } = await ask();
     expect(body).toMatchObject({ status: 'needs_detail', reason: 'not_allowed', canOverride: false });

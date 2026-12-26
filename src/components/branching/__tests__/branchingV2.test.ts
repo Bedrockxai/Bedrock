@@ -279,3 +279,50 @@ describe('gallery and sharing helpers', () => {
     expect(lots.filter((b) => b.earned).map((b) => b.id)).toEqual(['first_run', 'ten_runs', 'streak3', 'explorer']);
   });
 });
+
+describe('content refusal and support notice helpers', () => {
+  it('describes refused runs calmly and classifies CONTENT_REFUSED without crash or API-key hints', async () => {
+    const React = await import('react');
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const { explainNodeError } = await import('../friendlyError');
+    const { ErrorHelp } = await import('../ErrorHelp');
+
+    const refused = explainNodeError("Bedrock can't help with this because it may be harmful.", 'prompt', 'CONTENT_REFUSED');
+    expect(refused.variant).toBe('refusal');
+    expect(refused.title).toBe("Bedrock can't run this step");
+
+    const support = explainNodeError('Call 14416 or visit findahelpline.com for support.', 'prompt', 'CONTENT_REFUSED');
+    expect(support.variant).toBe('support');
+
+    const refusalHtml = renderToStaticMarkup(
+      React.createElement(ErrorHelp, { message: refused.message, nodeType: 'prompt', code: 'CONTENT_REFUSED' })
+    );
+    expect(refusalHtml).toContain('role="status"');
+    expect(refusalHtml).not.toContain('role="alert"');
+    expect(refusalHtml).not.toContain('API provider did not accept the key');
+
+    const supportHtml = renderToStaticMarkup(
+      React.createElement(ErrorHelp, { message: support.message, nodeType: 'prompt', code: 'CONTENT_REFUSED' })
+    );
+    expect(supportHtml).toContain('href="tel:14416"');
+    expect(supportHtml).toContain('href="https://findahelpline.com"');
+    expect(supportHtml).not.toContain('How to fix:');
+
+    const summary: RunSummary = {
+      status: 'partial',
+      order: ['a', 'b'],
+      results: {
+        a: result(),
+        b: result({ error: { code: 'CONTENT_REFUSED', message: 'Not allowed' } }),
+      },
+      aiCalls: 1,
+      durationMs: 900,
+      vars: {},
+    };
+    const told = describeRun(summary);
+    expect(told.tone).toBe('info');
+    expect(told.text).toContain('could not run with that text');
+    expect(told.text).not.toContain('marked red');
+    expect(explainStep(summary.results.b, 'Step B')).toBe('Step B not run: Not allowed');
+  });
+});

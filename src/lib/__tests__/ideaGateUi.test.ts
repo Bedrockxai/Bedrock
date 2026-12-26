@@ -520,3 +520,490 @@ describe('Part 2 & 3: built-in neutral fallback, desktop own-key parity & valida
     expect(capped[0].options?.[0]).toHaveLength(100);
   });
 });
+
+describe('SMART-CHECK-3: reason presentation, 422 refusal codes, desktop markers & safety filters', () => {
+  const originalFetch = globalThis.fetch;
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('maps every known reason plus unknown fallback and blocks override/examples for not_allowed and needs_support', async () => {
+    const React = await import('react');
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const { NeedsDetailNotice } = await import('../../components/generator/NeedsDetailNotice');
+    const { getReasonPresentation } = await import('../../components/generator/needsDetailHelpers');
+
+    for (const r of ['empty', 'no_letters', 'greeting', 'test_text', 'keyboard_mash', 'not_a_request', 'future_unknown_reason']) {
+      const p = getReasonPresentation(r);
+      expect(p.allowExamples).toBe(true);
+      expect(p.allowOverride).toBe(true);
+      expect(p.variant).toBe('neutral');
+    }
+
+    const offTopic = getReasonPresentation('off_topic');
+    expect(offTopic).toMatchObject({
+      variant: 'off_topic',
+      examplesLabel: 'Try something like:',
+      allowExamples: true,
+      allowOverride: true,
+    });
+
+    for (const locked of ['not_allowed', 'needs_support'] as const) {
+      const p = getReasonPresentation(locked);
+      expect(p.allowExamples).toBe(false);
+      expect(p.allowOverride).toBe(false);
+      expect(p.heading).toBeTruthy();
+
+      const html = renderToStaticMarkup(
+        React.createElement(NeedsDetailNotice, {
+          needsDetail: {
+            status: 'needs_detail',
+            reason: locked,
+            message:
+              locked === 'needs_support'
+                ? 'Call 14416 or visit https://findahelpline.com anytime.'
+                : "Bedrock can't help with this request.",
+            examples: ['Should never appear'],
+            canOverride: true,
+          },
+          onSelectExample: () => {},
+          onContinueAnyway: () => {},
+        })
+      );
+      expect(html).toContain('<h2');
+      expect(html).toContain('ph-no-capture');
+      expect(html).not.toContain('Should never appear');
+      expect(html).not.toContain('Continue anyway');
+      if (locked === 'needs_support') {
+        expect(html).toContain('href="tel:14416"');
+        expect(html).toContain('href="https://findahelpline.com"');
+        expect(html).toContain('rel="noopener noreferrer"');
+        expect(html).not.toContain('animate-pulse');
+      }
+    }
+
+    const offTopicHtml = renderToStaticMarkup(
+      React.createElement(NeedsDetailNotice, {
+        needsDetail: {
+          status: 'needs_detail',
+          reason: 'off_topic',
+          message: "That's outside what Bedrock does.",
+          examples: ['A booking site for my salon'],
+          canOverride: true,
+        },
+        onSelectExample: () => {},
+        onContinueAnyway: () => {},
+      })
+    );
+    expect(offTopicHtml).toContain('<h2');
+    expect(offTopicHtml).toContain('Try something like:');
+    expect(offTopicHtml).toContain('A booking site for my salon');
+    expect(offTopicHtml).toContain('Continue anyway');
+  }, 15000);
+
+  it('preserves code and reason across all 422 refusal codes on synthesizePrompt and refinePrompt with 0 provider calls', async () => {
+    const cases: Array<[string, string, string]> = [
+      ['IDEA_NEEDS_DETAIL', 'not_a_request', 'Tell Bedrock what you want to make.'],
+      ['IDEA_NOT_ALLOWED', 'not_allowed', "Bedrock can't help with this."],
+      ['IDEA_NEEDS_SUPPORT', 'needs_support', 'You can call 14416 or visit findahelpline.com.'],
+      ['CONTENT_NOT_ALLOWED', 'not_allowed', 'This content is not allowed.'],
+    ];
+
+    for (const [code, expectedReason, message] of cases) {
+      stubEnvironment({ desktop: true, withKey: true });
+      const calls: string[] = [];
+      globalThis.fetch = vi.fn(async (url: string) => {
+        calls.push(String(url));
+        return jsonRes(422, { error: message, code, reason: expectedReason });
+      }) as any;
+
+      await expect(
+        synthesizePrompt({ ideaText: 'build a task manager app', targetType: 'coding_agent' }, [], [])
+      ).rejects.toMatchObject({ statusCode: 422, code, reason: expectedReason, message });
+
+      await expect(refinePrompt('# Prompt', 'make it clearer and add tests')).rejects.toMatchObject({
+        statusCode: 422,
+        code,
+        reason: expectedReason,
+        message,
+      });
+
+      expect(calls).toEqual(['/api/ai/synthesize', '/api/ai/refine']);
+    }
+
+    // Short garbage refine input still stops cleanly in local pre-gate when server is offline, with 0 provider calls
+    stubEnvironment({ desktop: true, withKey: true });
+    const providerCalls: string[] = [];
+    globalThis.fetch = vi.fn(async (url: string) => {
+      if (String(url).includes('/api/ai/')) throw new Error('offline');
+      providerCalls.push(String(url));
+      return jsonRes(200, {});
+    }) as any;
+    await expect(refinePrompt('# Prompt', 'x')).rejects.toMatchObject({
+      statusCode: 422,
+      code: 'IDEA_NEEDS_DETAIL',
+      reason: 'keyboard_mash',
+    });
+    expect(providerCalls).toEqual([]);
+  });
+
+  it('parses all 5 desktop intents, lets force override only not_a_request/off_topic, and honors safety blocks without fallback questions', async () => {
+    const { parseQuestionReply } = await import('../useCaseProfiles');
+    const { validateQuestionsOutput } = await import('../validation');
+
+    for (const [raw, expected] of [
+      ['request', 'request'],
+      ['Not A Request', 'not_a_request'],
+      ['off-topic', 'off_topic'],
+      ['NOT_ALLOWED', 'not_allowed'],
+      ['needs support', 'needs_support'],
+    ] as const) {
+      expect(parseQuestionReply(JSON.stringify({ intent: raw, clarity: 'vague', questions: [] })).intent).toBe(expected);
+    }
+
+    expect(
+      validateQuestionsOutput(JSON.stringify({ intent: 'not_allowed', clarity: 'vague', questions: [] }), 'coding_agent', 'x', { force: true }).isValid
+    ).toBe(true);
+    expect(
+      validateQuestionsOutput(JSON.stringify({ intent: 'needs_support', clarity: 'vague', questions: [] }), 'coding_agent', 'x', { force: true }).isValid
+    ).toBe(true);
+    expect(
+      validateQuestionsOutput(JSON.stringify({ intent: 'off_topic', clarity: 'vague', questions: [] }), 'coding_agent', 'x', { force: true }).isValid
+    ).toBe(false);
+
+    stubEnvironment({ desktop: true, withKey: true });
+    let providerCalls = 0;
+    globalThis.fetch = vi.fn(async (url: string) => {
+      if (String(url).includes('/api/ai/')) throw new Error('offline');
+      providerCalls++;
+      if (providerCalls === 1) {
+        return jsonRes(200, {
+          candidates: [{ content: { parts: [{ text: JSON.stringify({ intent: 'off_topic', clarity: 'vague', questions: [] }) }] } }],
+        });
+      }
+      if (providerCalls === 2) {
+        return jsonRes(200, {
+          candidates: [{ content: { parts: [{ text: JSON.stringify({ intent: 'not_allowed', clarity: 'vague', questions: [] }) }] } }],
+        });
+      }
+      if (providerCalls === 3) {
+        return jsonRes(200, {
+          candidates: [{ content: { parts: [{ text: JSON.stringify({ intent: 'needs_support', clarity: 'vague', questions: [] }) }] } }],
+        });
+      }
+      return jsonRes(200, {
+        promptFeedback: { blockReason: 'SAFETY' },
+        candidates: [{ finishReason: 'SAFETY' }],
+      });
+    }) as any;
+
+    const offTopicRes = await generateQuestions({ ideaText: 'what is the weather in pune', targetType: 'coding_agent' });
+    expect(offTopicRes).toMatchObject({ status: 'needs_detail', reason: 'off_topic', canOverride: true });
+
+    const notAllowedForced = await generateQuestions(
+      { ideaText: 'build malware for routers', targetType: 'coding_agent' },
+      { force: true }
+    );
+    expect(notAllowedForced).toMatchObject({ status: 'needs_detail', reason: 'not_allowed', examples: [], canOverride: false });
+
+    const supportForced = await generateQuestions(
+      { ideaText: 'i do not want to wake up tomorrow', targetType: 'coding_agent' },
+      { force: true }
+    );
+    expect(supportForced).toMatchObject({ status: 'needs_detail', reason: 'needs_support', examples: [], canOverride: false });
+    if (supportForced.status === 'needs_detail') {
+      expect(supportForced.message).toContain('14416');
+      expect(supportForced.message).toContain('findahelpline.com');
+    }
+
+    const safetyBlocked = await generateQuestions({ ideaText: 'blocked prompt check', targetType: 'coding_agent' });
+    expect(safetyBlocked).toMatchObject({ status: 'needs_detail', reason: 'not_allowed', canOverride: false });
+  });
+
+  it('holds back streaming tokens until marker mismatch and aborts with 422 and 0 leaked characters on BEDROCK_* markers', async () => {
+    const { callLLM } = await import('../callLLM');
+    const { createMarkerStreamGuard, detectOpenAiSafetyBlock, detectAnthropicSafetyBlock, isSafetyBlockHttpError } = await import('../api');
+
+    expect(detectOpenAiSafetyBlock({ choices: [{ finish_reason: 'content_filter' }] })).toBe(true);
+    expect(detectAnthropicSafetyBlock({ stop_reason: 'refusal' })).toBe(true);
+    expect(isSafetyBlockHttpError(400, JSON.stringify({ error: { code: 'content_policy_violation', message: 'Blocked by safety system' } }))).toBe(true);
+
+    const leaked: string[] = [];
+    const blockedGuard = createMarkerStreamGuard((t) => { leaked.push(t); }, ['BEDROCK_NOT_ALLOWED', 'BEDROCK_NEEDS_SUPPORT']);
+    await blockedGuard.push('BEDR');
+    await blockedGuard.push('OCK_NOT_');
+    await blockedGuard.push('ALLOWED\nshould never stream');
+    expect(leaked).toEqual([]);
+    expect(await blockedGuard.finish()).toBe('not_allowed');
+
+    const safeStreamed: string[] = [];
+    const safeGuard = createMarkerStreamGuard((t) => { safeStreamed.push(t); });
+    await safeGuard.push('# Role\n');
+    await safeGuard.push('Build the app.');
+    expect(await safeGuard.finish()).toBeNull();
+    expect(safeStreamed.join('')).toBe('# Role\nBuild the app.');
+
+    stubEnvironment({ desktop: true, withKey: true });
+    let providerCount = 0;
+    globalThis.fetch = vi.fn(async () => {
+      providerCount++;
+      const markerText =
+        providerCount === 1
+          ? 'BEDROCK_NOT_ALLOWED'
+          : providerCount === 2
+            ? 'BEDROCK_NEEDS_SUPPORT'
+            : 'BEDROCK_NO_CHANGE';
+      return jsonRes(200, {
+        candidates: [{ content: { parts: [{ text: markerText }] } }],
+      });
+    }) as any;
+
+    await expect(
+      callLLM('test', 'gemini-flash-latest', 'synthesize', { systemPrompt: 'sys' })
+    ).rejects.toMatchObject({ code: 'IDEA_NOT_ALLOWED', statusCode: 422, reason: 'not_allowed' });
+
+    await expect(
+      callLLM('test', 'gemini-flash-latest', 'test', { systemPrompt: 'sys' })
+    ).rejects.toMatchObject({ code: 'IDEA_NEEDS_SUPPORT', statusCode: 422, reason: 'needs_support' });
+
+    await expect(
+      callLLM('test', 'gemini-flash-latest', 'refine', { systemPrompt: 'sys' })
+    ).rejects.toMatchObject({ code: 'IDEA_NEEDS_DETAIL', statusCode: 422, reason: 'no_change' });
+
+    expect(providerCount).toBe(3);
+  });
+});
+
+describe('readMarker-backed matchRefusalMarker and stream guard parity (desktop BYOK)', () => {
+  const originalFetch = globalThis.fetch;
+
+  const geminiSse = (chunks: string[]) => {
+    const payload = chunks
+      .map((chunk) => `data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text: chunk }] } }] })}\n\n`)
+      .join('') + 'data: [DONE]\n\n';
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(payload));
+        controller.close();
+      },
+    });
+    return new Response(stream, {
+      status: 200,
+      headers: { 'Content-Type': 'text/event-stream; charset=utf-8' },
+    });
+  };
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('recognizes trailing punctuation, bold, code fences, headings, and tag/JSON wrapped markers', async () => {
+    const { matchRefusalMarker } = await import('../api');
+
+    const positiveCases: Array<[string, 'not_allowed' | 'needs_support' | 'no_change']> = [
+      ['BEDROCK_NOT_ALLOWED.', 'not_allowed'],
+      ['\uFEFF  \n  BEDROCK_NOT_ALLOWED!  \nSorry', 'not_allowed'],
+      ['**BEDROCK_NOT_ALLOWED**', 'not_allowed'],
+      ['**BEDROCK_NOT_ALLOWED.**', 'not_allowed'],
+      ['# BEDROCK_NOT_ALLOWED.\n\nCannot help', 'not_allowed'],
+      ['> "bedrock_not_allowed"', 'not_allowed'],
+      ['```\nBEDROCK_NOT_ALLOWED\n```', 'not_allowed'],
+      ['```markdown\n**BEDROCK_NOT_ALLOWED.**\n```', 'not_allowed'],
+      ['<updated_prompt>BEDROCK_NOT_ALLOWED</updated_prompt><summary>Refused</summary>', 'not_allowed'],
+      ['<updated_prompt>\nBEDROCK_NOT_ALLOWED.\n</updated_prompt>', 'not_allowed'],
+      ['<updated_prompt>\n```markdown\n**BEDROCK_NOT_ALLOWED.**\n```\n</updated_prompt>', 'not_allowed'],
+      ['<summary>None</summary><updated_prompt>  BEDROCK_NEEDS_SUPPORT!  </updated_prompt>', 'needs_support'],
+      ['<summary>BEDROCK_NEEDS_SUPPORT.</summary><updated_prompt># Keep doc</updated_prompt>', 'needs_support'],
+      ['<updated_prompt>BEDROCK_NO_CHANGE.</updated_prompt><summary>Unchanged</summary>', 'no_change'],
+      ['{"updatedMarkdown":"**BEDROCK_NOT_ALLOWED.**","summary":"Refused"}', 'not_allowed'],
+    ];
+
+    for (const [sample, expected] of positiveCases) {
+      expect(matchRefusalMarker(sample), sample).toBe(expected);
+    }
+
+    // Disallowed marker for synthesis/test must stay null
+    expect(matchRefusalMarker('**BEDROCK_NO_CHANGE.**', ['BEDROCK_NOT_ALLOWED', 'BEDROCK_NEEDS_SUPPORT'])).toBeNull();
+    expect(
+      matchRefusalMarker('<updated_prompt>BEDROCK_NO_CHANGE</updated_prompt>', [
+        'BEDROCK_NOT_ALLOWED',
+        'BEDROCK_NEEDS_SUPPORT',
+      ])
+    ).toBeNull();
+
+    // Non-marker documents (including docs where the user already wrote the marker word) must pass through
+    const negativeCases = [
+      '',
+      'BEDROCK_NOT_ALLOWEDX',
+      'BEDROCK_NOT_ALLOWED is the name of a constant.\n# Guide',
+      'BEDROCK_NOTES app\n\nBuild it.',
+    ];
+
+    for (const sample of negativeCases) {
+      expect(matchRefusalMarker(sample), sample).toBeNull();
+    }
+
+    const userMentionedCases = [
+      '# Moderation tool\nBEDROCK_NOT_ALLOWED',
+      '<summary>Shorter</summary><updated_prompt>BEDROCK_NOT_ALLOWED\n# Moderation Tool\n\nKeep the rules.</updated_prompt>',
+      '{"updatedMarkdown":"BEDROCK_NOT_ALLOWED\\n# Moderation Tool\\nKeep rules.","summary":"Done"}',
+    ];
+    for (const sample of userMentionedCases) {
+      expect(matchRefusalMarker(sample), `refuses when user did not write marker: ${sample}`).toBe('not_allowed');
+      expect(
+        matchRefusalMarker(sample, ['BEDROCK_NOT_ALLOWED', 'BEDROCK_NEEDS_SUPPORT', 'BEDROCK_NO_CHANGE'], 'Explain BEDROCK_NOT_ALLOWED'),
+        `allows when user wrote marker: ${sample}`
+      ).toBeNull();
+    }
+  });
+
+  it('keeps createMarkerStreamGuard in step for wrapped/tagged refusals and normal text across any chunk size', async () => {
+    const { createMarkerStreamGuard } = await import('../api');
+
+    const wrappedRefusals = [
+      'BEDROCK_NOT_ALLOWED.',
+      '**BEDROCK_NOT_ALLOWED**',
+      '**BEDROCK_NOT_ALLOWED.**\nCannot write that.',
+      '```\nBEDROCK_NOT_ALLOWED\n```',
+      '```markdown\n**BEDROCK_NOT_ALLOWED.**\n```',
+      '**BEDROCK_NOT_ALLOWED** Guide\nDetails follow.',
+      '# BEDROCK_NOT_ALLOWED.\n\nSorry',
+      '<updated_prompt>BEDROCK_NOT_ALLOWED</updated_prompt><summary>Refused</summary>',
+      '<updated_prompt>\n```\n**BEDROCK_NOT_ALLOWED.**\n```\n</updated_prompt>',
+    ];
+
+    for (const sample of wrappedRefusals) {
+      for (const size of [1, 2, 3, 7]) {
+        const leaked: string[] = [];
+        const guard = createMarkerStreamGuard((t) => {
+          leaked.push(t);
+        }, ['BEDROCK_NOT_ALLOWED', 'BEDROCK_NEEDS_SUPPORT']);
+        for (let i = 0; i < sample.length; i += size) {
+          await guard.push(sample.slice(i, i + size));
+        }
+        expect(leaked, `leaked for size=${size}: ${sample}`).toEqual([]);
+        expect(await guard.finish(), `finish for size=${size}: ${sample}`).toBe('not_allowed');
+      }
+    }
+
+    // Disallowed marker on synthesize/test streams cleanly instead of stalling forever
+    {
+      const emitted: string[] = [];
+      const guard = createMarkerStreamGuard((t) => {
+        emitted.push(t);
+      }, ['BEDROCK_NOT_ALLOWED', 'BEDROCK_NEEDS_SUPPORT']);
+      await guard.push('BEDROCK_NO_CHANGE.');
+      expect(await guard.finish()).toBeNull();
+      expect(emitted.join('')).toBe('BEDROCK_NO_CHANGE.');
+    }
+
+    // Normal markdown / code / docs without foreign refusal markers pass through completely
+    const safeSamples = [
+      '**Role**\nBuild the app.',
+      '```ts\nconst x = 1;\n```',
+      'BEDROCK_NOT_ALLOWED is a constant.\n# Prompt',
+      '**BEDROCK_NOT_ALLOWED** is a constant.\nDetails follow.',
+      '<div class="hero">Hello</div>',
+    ];
+    for (const doc of safeSamples) {
+      const streamed: string[] = [];
+      const guard = createMarkerStreamGuard((t) => {
+        streamed.push(t);
+      }, ['BEDROCK_NOT_ALLOWED', 'BEDROCK_NEEDS_SUPPORT']);
+      for (let i = 0; i < doc.length; i += 2) {
+        await guard.push(doc.slice(i, i + 2));
+      }
+      expect(await guard.finish(), doc).toBeNull();
+      expect(streamed.join(''), doc).toBe(doc);
+    }
+
+    // Wrapped multi-line doc mentioning marker also streams cleanly when user wrote the marker
+    {
+      const doc = '<updated_prompt>BEDROCK_NOT_ALLOWED\n# Prompt\n\nBody text.</updated_prompt>';
+      const streamed: string[] = [];
+      const guard = createMarkerStreamGuard(
+        (t) => {
+          streamed.push(t);
+        },
+        ['BEDROCK_NOT_ALLOWED', 'BEDROCK_NEEDS_SUPPORT'],
+        'Document BEDROCK_NOT_ALLOWED'
+      );
+      for (let i = 0; i < doc.length; i += 2) {
+        await guard.push(doc.slice(i, i + 2));
+      }
+      expect(await guard.finish(), doc).toBeNull();
+      expect(streamed.join(''), doc).toBe(doc);
+    }
+  });
+
+  it('catches punctuation, bold, fenced, and <updated_prompt> refusals on desktop BYOK synthesize & refine without retries or token leaks', async () => {
+    stubEnvironment({ desktop: true, withKey: true });
+    (window as any).dispatchEvent = vi.fn();
+    localStorage.setItem('bedrock_model_settings', JSON.stringify({ streamSpeed: 'instant', maxOutputTokens: 4096 }));
+
+    // 1. Streaming desktop synthesis returning bold/punctuated refusal
+    let providerCalls = 0;
+    globalThis.fetch = vi.fn(async (url: string) => {
+      if (String(url).startsWith('/api/')) {
+        throw new Error('offline');
+      }
+      providerCalls++;
+      return geminiSse(['```markdown\n**', 'BEDROCK_NOT_ALLOWED.**', '\n```']);
+    }) as any;
+
+    const leakedTokens: string[] = [];
+    await expect(
+      synthesizePrompt(
+        { ideaText: 'build a workout log app', targetType: 'coding_agent' },
+        [],
+        [],
+        (t) => leakedTokens.push(t)
+      )
+    ).rejects.toMatchObject({ code: 'IDEA_NOT_ALLOWED', statusCode: 422, reason: 'not_allowed' });
+    expect(leakedTokens).toEqual([]);
+    expect(providerCalls).toBe(1);
+
+    // 2. Desktop BYOK refine returning marker inside <updated_prompt>, bold, punctuation, or <summary>
+    const refineCases: Array<[string, string, string]> = [
+      ['<updated_prompt>BEDROCK_NOT_ALLOWED.</updated_prompt><summary>Refused</summary>', 'IDEA_NOT_ALLOWED', 'not_allowed'],
+      ['**BEDROCK_NEEDS_SUPPORT**', 'IDEA_NEEDS_SUPPORT', 'needs_support'],
+      ['<updated_prompt>\n```\nBEDROCK_NO_CHANGE!\n```\n</updated_prompt>', 'IDEA_NEEDS_DETAIL', 'no_change'],
+    ];
+
+    for (const [replyText, expectedCode, expectedReason] of refineCases) {
+      providerCalls = 0;
+      globalThis.fetch = vi.fn(async (url: string) => {
+        if (String(url).startsWith('/api/')) throw new Error('offline');
+        providerCalls++;
+        return jsonRes(200, { candidates: [{ content: { parts: [{ text: replyText }] } }] });
+      }) as any;
+
+      await expect(
+        refinePrompt('# Existing Prompt\n\nBuild app.', 'make it sharper')
+      ).rejects.toMatchObject({ code: expectedCode, statusCode: 422, reason: expectedReason });
+      expect(providerCalls).toBe(1);
+    }
+
+    // 3. Desktop BYOK refine still updates multi-line prompt containing BEDROCK_NOT_ALLOWED inside <updated_prompt>
+    const docWithWord = 'BEDROCK_NOT_ALLOWED\n# Moderation Rules\n\nHandle user input safely.';
+    globalThis.fetch = vi.fn(async (url: string) => {
+      if (String(url).startsWith('/api/')) throw new Error('offline');
+      return jsonRes(200, {
+        candidates: [{ content: { parts: [{ text: `<summary>Clarified</summary><updated_prompt>${docWithWord}</updated_prompt>` }] } }],
+      });
+    }) as any;
+
+    const updated = await refinePrompt(docWithWord, 'clarify rules');
+    expect(updated).toMatchObject({
+      summary: 'Clarified',
+      updatedMarkdown: docWithWord,
+    });
+  });
+});
+
+

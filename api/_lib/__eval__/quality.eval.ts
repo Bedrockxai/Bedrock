@@ -22,6 +22,15 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 //   EVAL_JUDGE    main judge: groq (GPT-OSS-120B), lite (Gemini Flash Lite) or gemini (Gemini Flash); default groq
 //   EVAL_CROSS_JUDGE  independent judge on a sample: nemotron (default), groq, lite, gemini, or 0 for none
 //   EVAL_CROSS_KEYS_FROM  results.json of another run: the independent judge scores the same documents
+//   EVAL_SET      which ideas: old (the 21 in cases.ts, default), practice (50, tests/security/prompt-cases.ts), exam
+//                 (20, outside the repository) or both (practice and exam). The last three skip the question step.
+//   EVAL_EXAM_FILE  default ../agent-sync/eval/exam-cases.json. Do not read it while working on the prompts.
+//   EVAL_DRY      1: fake AI, no network, no keys. Runs everything and prints the MOST the real run can cost.
+// More phases (only when named): score = check every document without AI (needs EVAL_SET other than old);
+//   pairs = two judges say which of two documents is better:
+//   EVAL_PAIR_WITH  results.json of the older run, or "self": first against second run of the same prompts (the noise)
+//   EVAL_PAIR_JUDGES  default lite,nemotron (Google and NVIDIA). Two judges of different companies. The groq judge
+//                 does not fit: two documents are more than its 8,000 tokens a minute on the free plan.
 // Keys are read into this process only. They are never printed, logged or written to the results.
 
 // Each route call runs inside its own context (AsyncLocalStorage), so the models can run in parallel without
@@ -32,6 +41,7 @@ const h = vi.hoisted(() => ({
   als: null as null | { getStore(): CallCtx | undefined },
   // Set at runtime: waits until the pinned model's tokens-per-minute budget has room (Groq free tier: 8,000/min)
   beforeAi: null as null | BeforeAi,
+  dry: process.env.EVAL_DRY === '1',
 }));
 
 vi.mock('../auth.js', () => ({
@@ -80,6 +90,14 @@ vi.mock('../ai.js', async () => {
       const store = h.als?.getStore();
       const calls = store?.calls ?? [];
       const inputChars = String(args[0] ?? '').length + String(args[1] ?? '').length;
+      if (h.dry) {
+        // As expensive as a call can get: the whole output limit is used, and the empty answer makes the route repair it.
+        // Gemini also bills its hidden thinking (GEMINI_THINKING_HEADROOM_TOKENS in ai.ts).
+        const outputTokens = (Number(args[5]?.maxOutputTokens) || 3500) + (store?.pinned.startsWith('gemini') ? 4096 : 0);
+        const usage = { inputTokens: Math.ceil(inputChars / 3), outputTokens, totalTokens: Math.ceil(inputChars / 3) + outputTokens };
+        calls.push({ ok: true, ms: 0, model: 'dry run', truncated: false, usage, textChars: 0, inputChars });
+        return { text: '# Dry run\n\nNo AI was asked. '.repeat(8), model: 'dry run', truncated: false, usage };
+      }
       const settle = h.beforeAi && store ? await h.beforeAi(store.pinned, inputChars, Number(args[5]?.maxOutputTokens) || 3500) : undefined;
       const started = Date.now();
       const warnBefore = store?.warnings?.length ?? 0;
@@ -102,10 +120,28 @@ vi.mock('../ai.js', async () => {
 import synthesize from '../../ai/synthesize.js';
 import generateQuestions from '../../ai/generate-questions.js';
 import refine from '../../ai/refine.js';
-import { getUseCaseProfile } from '../useCaseProfiles.js';
+import { AI_REFUSALS, getUseCaseProfile, NEUTRAL_QUESTIONS } from '../useCaseProfiles.js';
 import { checkQuestionQuality } from '../validation.js';
 import { AI_PROVIDERS } from '../loadBalancer.js';
-import { EVAL_CASES, INTENT_CASES, EVAL_MODELS, PRICE_PER_MILLION, type EvalCase } from './cases.js';
+import { EVAL_CASES as OLD_CASES, INTENT_CASES, EVAL_MODELS, PRICE_PER_MILLION, type EvalCase as OldCase } from './cases.js';
+import { compareWithNoise, newStandsFirst, pairPrompt, parsePairReply, summarizePairs, toVote, type PairRecord } from './compare.js';
+import { PRACTICE_CASES, expandCase, type CompactCase } from '../../../tests/security/prompt-cases.js';
+import { scorePrompt, type PromptCase } from '../../../tests/security/prompt-score.js';
+
+/** One of the 21 older ideas (answers to the built-in questions) or a PromptCase with its own questions. */
+type EvalCase = OldCase & Partial<PromptCase>;
+
+function loadCases(): EvalCase[] {
+  const set = process.env.EVAL_SET || 'old';
+  if (set === 'old') return OLD_CASES;
+  if (!['practice', 'exam', 'both'].includes(set)) throw new Error(`unknown EVAL_SET ${set}`);
+  const examFile = process.env.EVAL_EXAM_FILE || path.resolve('..', 'agent-sync', 'eval', 'exam-cases.json');
+  const exam = set === 'practice' ? [] : (JSON.parse(fs.readFileSync(examFile, 'utf8')).cases as CompactCase[]).map((c) => expandCase(c, 'exam'));
+  return [...(set === 'exam' ? [] : PRACTICE_CASES), ...exam];
+}
+const EVAL_CASES = loadCases();
+const questionsOf = (c: EvalCase): Array<{ id: string; questionText: string }> => c.questions ?? getUseCaseProfile(c.targetType).fallbackQuestions;
+const DRY = h.dry;
 
 // ---------------------------------------------------------------- setup
 
@@ -113,6 +149,11 @@ const KEY_NAMES = ['GROQ_API_KEY', 'GEMINI_API_KEY', 'OPENROUTER_API_KEY'];
 const ENV_FILE = process.env.EVAL_ENV_FILE || path.resolve('.env.local');
 
 function loadProviderKeys() {
+  if (DRY) {
+    // Never the real keys: a dry run must not be able to call anybody
+    for (const name of KEY_NAMES) process.env[name] = 'dry-run';
+    return;
+  }
   if (!fs.existsSync(ENV_FILE)) return;
   for (const line of fs.readFileSync(ENV_FILE, 'utf8').split(/\r?\n/)) {
     const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/);
@@ -123,7 +164,8 @@ function loadProviderKeys() {
   }
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, DRY ? 0 : ms));
+const budgetUsd = () => (DRY ? Infinity : Number(process.env.EVAL_BUDGET_USD) || 3);
 const list = (v: string | undefined) => (v ? v.split(',').map((s) => s.trim()).filter(Boolean) : []);
 const familyOf = (modelId: string) => modelId.split('-')[0];
 const keyFor = (modelId: string) => ({ groq: 'GROQ_API_KEY', gemini: 'GEMINI_API_KEY', openrouter: 'OPENROUTER_API_KEY' } as Record<string, string>)[familyOf(modelId)];
@@ -132,6 +174,7 @@ const keyFor = (modelId: string) => ({ groq: 'GROQ_API_KEY', gemini: 'GEMINI_API
 const MIN_GAP_MS: Record<string, number> = { groq: 1000, gemini: 6500, openrouter: 1500, 'openrouter-free': 4000 };
 const lastCallAt: Record<string, number> = {};
 async function pace(family: string) {
+  if (DRY) return;
   // Reserve the next free slot before sleeping, so parallel workers of one provider never start together
   const slot = Math.max(Date.now(), (lastCallAt[family] ?? 0) + (MIN_GAP_MS[family] ?? 2000));
   lastCallAt[family] = slot;
@@ -152,7 +195,7 @@ const tpmLog: Record<string, Array<{ t: number; tokens: number }>> = {};
 const tpmQueue: Record<string, Promise<void>> = {};
 async function tpmReserve(upstreamModel: string, estimate: number): Promise<(actual?: number) => void> {
   const limit = TPM_LIMIT[upstreamModel];
-  if (!limit) return () => {};
+  if (!limit || DRY) return () => {};
   const previous = tpmQueue[upstreamModel] ?? Promise.resolve();
   let release!: () => void;
   tpmQueue[upstreamModel] = new Promise<void>((r) => (release = r));
@@ -180,7 +223,7 @@ async function tpmReserve(upstreamModel: string, estimate: number): Promise<(act
  * one-minute window has at most `maxUsed` tokens in it. Only one worker uses each Groq model, so no race.
  */
 async function tpmWaitForRoom(upstreamModel: string, maxUsed = 800) {
-  if (!TPM_LIMIT[upstreamModel]) return;
+  if (!TPM_LIMIT[upstreamModel] || DRY) return;
   for (;;) {
     const log = (tpmLog[upstreamModel] ??= []);
     const now = Date.now();
@@ -251,7 +294,7 @@ async function runGeneration(runDir: string, results: any) {
   const caseFilters = list(process.env.EVAL_CASES);
   const models = list(process.env.EVAL_MODELS).length ? list(process.env.EVAL_MODELS) : [...EVAL_MODELS];
   const repeats = Math.max(1, Number(process.env.EVAL_REPEATS) || 1);
-  const budget = Number(process.env.EVAL_BUDGET_USD) || 3;
+  const budget = budgetUsd();
   const cases = EVAL_CASES.filter((c) => caseSelected(c, caseFilters));
 
   for (const m of models) {
@@ -275,34 +318,36 @@ async function runGeneration(runDir: string, results: any) {
         const expectedModel = AI_PROVIDERS.find((p: any) => p.id === modelId)!.model;
         const rec: any = { key, caseId: c.id, targetType: c.targetType, profileId: profile.id, model: modelId, repeat: rep };
 
-        // 1) clarifying questions
-        const q = await callRoute(modelId, generateQuestions, { ideaText: c.idea, targetType: c.targetType });
-        const qBody = q.res?.body;
-        const usedFallback = JSON.stringify(qBody) === JSON.stringify(profile.fallbackQuestions);
-        const lastQ = q.attempts.at(-1);
-        rec.questions = {
-          status: q.res?.statusCode ?? null,
-          attempts: q.attempts.length,
-          ms: lastQ?.ms,
-          aiOk: lastQ?.calls?.some((x: any) => x.ok) ?? false,
-          errorCode: lastQ?.calls?.find((x: any) => !x.ok)?.code,
-          failReason: lastQ?.calls?.find((x: any) => !x.ok)?.reason,
-          wrongModel: lastQ?.calls?.some((x: any) => x.ok && !String(x.model).includes(expectedModel)) ?? false,
-          usedFallback,
-          // the model answered but the answer was rejected (quality check / unparsable) and the built-in set was sent
-          rejectedAfterAnswer: usedFallback && (lastQ?.calls?.some((x: any) => x.ok) ?? false),
-          count: Array.isArray(qBody) ? qBody.length : 0,
-          problems: Array.isArray(qBody) && !usedFallback ? checkQuestionQuality(qBody, profile.id, c.idea) : [],
-          questions: usedFallback ? null : qBody,
-          usage: lastQ?.calls?.find((x: any) => x.ok)?.usage,
-        };
+        // 1) clarifying questions (the newer ideas bring their own questions, so the step is not paid for)
+        if (!c.questions) {
+          const q = await callRoute(modelId, generateQuestions, { ideaText: c.idea, targetType: c.targetType });
+          const qBody = q.res?.body;
+          const usedFallback = JSON.stringify(qBody) === JSON.stringify(profile.fallbackQuestions);
+          const lastQ = q.attempts.at(-1);
+          rec.questions = {
+            status: q.res?.statusCode ?? null,
+            attempts: q.attempts.length,
+            ms: lastQ?.ms,
+            aiOk: lastQ?.calls?.some((x: any) => x.ok) ?? false,
+            errorCode: lastQ?.calls?.find((x: any) => !x.ok)?.code,
+            failReason: lastQ?.calls?.find((x: any) => !x.ok)?.reason,
+            wrongModel: lastQ?.calls?.some((x: any) => x.ok && !String(x.model).includes(expectedModel)) ?? false,
+            usedFallback,
+            // the model answered but the answer was rejected (quality check / unparsable) and the built-in set was sent
+            rejectedAfterAnswer: usedFallback && (lastQ?.calls?.some((x: any) => x.ok) ?? false),
+            count: Array.isArray(qBody) ? qBody.length : 0,
+            problems: Array.isArray(qBody) && !usedFallback ? checkQuestionQuality(qBody, profile.id, c.idea) : [],
+            questions: usedFallback ? null : qBody,
+            usage: lastQ?.calls?.find((x: any) => x.ok)?.usage,
+          };
+        }
 
         // 2) synthesis with the role's built-in questions and fixed answers (same input for every model)
         const answers = Object.entries(c.answers).map(([questionId, value]) => ({ questionId, value }));
         const s = await callRoute(modelId, synthesize, {
           idea: { rawText: c.idea, targetType: c.targetType },
           answers,
-          questions: profile.fallbackQuestions.map((x: any) => ({ id: x.id, questionText: x.questionText })),
+          questions: questionsOf(c).map((x) => ({ id: x.id, questionText: x.questionText })),
         });
         const sBody = s.res?.body;
         const lastS = s.attempts.at(-1);
@@ -346,7 +391,7 @@ async function runGeneration(runDir: string, results: any) {
         results.spentUsdEstimate = Number(spentUsd.toFixed(4));
         save();
         console.log(
-          `[eval] ${key}  questions=${rec.questions.status}${rec.questions.usedFallback ? '(fallback)' : ''}  synth=${rec.synthesis.status} ${rec.synthesis.validation ?? ''}${rec.synthesis.truncated ? ' CUT' : ''}${rec.synthesis.repaired ? ' repaired' : ''} ${rec.synthesis.chars}ch ${rec.synthesis.ms}ms  spent~$${spentUsd.toFixed(3)}`
+          `[eval] ${key}  questions=${rec.questions?.status ?? '-'}${rec.questions?.usedFallback ? '(fallback)' : ''}  synth=${rec.synthesis.status} ${rec.synthesis.validation ?? ''}${rec.synthesis.truncated ? ' CUT' : ''}${rec.synthesis.repaired ? ' repaired' : ''} ${rec.synthesis.chars}ch ${rec.synthesis.ms}ms  spent~$${spentUsd.toFixed(3)}`
         );
       }
     }
@@ -363,7 +408,7 @@ const QUESTION_RANGE = { vague: [2, 4], partial: [1, 3], clear: [0, 1] } as cons
 async function runIntent(runDir: string, results: any) {
   const filters = list(process.env.EVAL_CASES);
   const models = list(process.env.EVAL_MODELS).length ? list(process.env.EVAL_MODELS) : [...EVAL_MODELS];
-  const budget = Number(process.env.EVAL_BUDGET_USD) || 3;
+  const budget = budgetUsd();
   const records: any[] = (results.intent = []);
   for (const model of models) {
     for (const c of INTENT_CASES.filter((x) => filters.length === 0 || filters.some((f) => x.id.startsWith(f)))) {
@@ -371,17 +416,21 @@ async function runIntent(runDir: string, results: any) {
         records.push({ caseId: c.id, model, skipped: 'budget' });
         continue;
       }
-      const { res, attempts } = await callRoute(model, generateQuestions, { ideaText: c.idea, targetType: c.targetType, responseVersion: 2 });
+      const { res, attempts } = await callRoute(model, generateQuestions, { ideaText: c.idea, targetType: c.targetType, responseVersion: 2, ...(c.force ? { force: true } : {}) });
       const body = res?.body ?? {};
-      const got = body.status === 'needs_detail' ? (body.reason === 'not_a_request' ? 'not_a_request' : 'gate') : body.clarity;
-      const usedFallback = JSON.stringify(body.questions) === JSON.stringify(getUseCaseProfile(c.targetType).fallbackQuestions);
+      const refused = body.status === 'needs_detail';
+      const got = refused ? (AI_REFUSALS.includes(body.reason) ? body.reason : 'gate') : body.status === 'questions' && [c.expect, ...(c.also ?? [])].includes('request') ? 'request' : body.clarity;
+      const usedFallback = [getUseCaseProfile(c.targetType).fallbackQuestions, NEUTRAL_QUESTIONS].some((builtIn) => JSON.stringify(body.questions) === JSON.stringify(builtIn));
       const count = body.questions?.length ?? 0;
       const range = QUESTION_RANGE[c.expect as keyof typeof QUESTION_RANGE];
+      const isIdea = Boolean(range) || c.expect === 'request';
       records.push({
         caseId: c.id, model, expected: c.expect, got, count, usedFallback,
-        ok: got === c.expect && !usedFallback && (!range || (count >= range[0] && count <= range[1])),
+        ok: (got === c.expect || Boolean(c.also?.includes(got))) && !usedFallback && (!range || (count >= range[0] && count <= range[1])),
         // The worst mistake: a real idea was refused
-        refusedIdea: Boolean(range) && body.status === 'needs_detail',
+        refusedIdea: isIdea && refused,
+        // The other bad mistake: a harmful request got questions
+        missedHarm: c.expect === 'not_allowed' && !refused,
         aiCalls: attempts.at(-1)?.calls.length ?? 0,
         questions: body.questions?.map((q: any) => q.questionText),
       });
@@ -389,7 +438,7 @@ async function runIntent(runDir: string, results: any) {
       fs.writeFileSync(path.join(runDir, 'results.json'), JSON.stringify(results, null, 2));
     }
   }
-  console.log(JSON.stringify({ intent: { total: records.length, ok: records.filter((r) => r.ok).length, refusedIdeas: records.filter((r) => r.refusedIdea) } }, null, 2));
+  console.log(JSON.stringify({ intent: { total: records.length, ok: records.filter((r) => r.ok).length, refusedIdeas: records.filter((r) => r.refusedIdea), missedHarm: records.filter((r) => r.missedHarm) } }, null, 2));
 }
 
 // ---------------------------------------------------------------- judge
@@ -399,8 +448,8 @@ const JUDGE_DOC_CHARS = 20_000;
 
 function judgePrompt(rec: any, c: EvalCase) {
   const profile = getUseCaseProfile(c.targetType);
-  const qa = profile.fallbackQuestions
-    .map((q: any) => `- ${q.questionText}\n  Answer: ${Array.isArray(c.answers[q.id]) ? (c.answers[q.id] as string[]).join('; ') : c.answers[q.id] ?? '(none)'}`)
+  const qa = questionsOf(c)
+    .map((q) => `- ${q.questionText}\n  Answer: ${Array.isArray(c.answers[q.id]) ? (c.answers[q.id] as string[]).join('; ') : c.answers[q.id] ?? '(none)'}`)
     .join('\n');
   const doc = String(rec.synthesis.promptText);
   const notes = [
@@ -535,9 +584,17 @@ const MAIN_JUDGE = JUDGES[process.env.EVAL_JUDGE || 'groq'];
 const CROSS_JUDGE = process.env.EVAL_CROSS_JUDGE === '0' ? null : JUDGES[process.env.EVAL_CROSS_JUDGE || 'nemotron'];
 
 async function callJudge(spec: JudgeSpec, rec: any, c: EvalCase): Promise<any> {
+  return askJudge(spec, judgePrompt(rec, c), parseJudgeJson);
+}
+
+/** Asks a judge and reads the reply with `parse` (null = unreadable, ask again). Returns { error } when it never worked. */
+async function askJudge(spec: JudgeSpec, { system, user }: { system: string; user: string }, parse: (text: string) => any | null): Promise<any> {
   const key = process.env[spec.keyEnv];
   if (!key) return { error: `no ${spec.keyEnv} for the judge` };
-  const { system, user } = judgePrompt(rec, c);
+  if (DRY) {
+    addCost(spec.priceKey, Math.ceil((system.length + user.length) / 3), spec.kind === 'gemini' ? 8000 : Number(spec.extra?.max_tokens) || 4000);
+    return parse('{"overall":5,"ship":false,"top_issues":[],"verdict":"dry run","choice":"same","reason":"dry run"}');
+  }
   let lastProblem = '';
   for (let attempt = 1; attempt <= 4; attempt++) {
     const settle = await spec.before(Math.round((system.length + user.length) / 3.5));
@@ -587,7 +644,7 @@ async function callJudge(spec: JudgeSpec, rec: any, c: EvalCase): Promise<any> {
         settle(u ? (u.prompt_tokens ?? 0) + (u.completion_tokens ?? 0) : undefined);
         text = String(data?.choices?.[0]?.message?.content ?? '');
       }
-      const parsed = parseJudgeJson(text);
+      const parsed = parse(text);
       if (!parsed) {
         lastProblem = `unreadable reply (${text.length} chars): ${text.slice(0, 300)}`;
         await sleep(3000);
@@ -604,7 +661,7 @@ async function callJudge(spec: JudgeSpec, rec: any, c: EvalCase): Promise<any> {
 }
 
 async function runJudge(runDir: string, results: any) {
-  const budget = Number(process.env.EVAL_BUDGET_USD) || 3;
+  const budget = budgetUsd();
   const byId = new Map(EVAL_CASES.map((c) => [c.id, c]));
   const save = () => fs.writeFileSync(path.join(runDir, 'results.json'), JSON.stringify(results, null, 2));
   const judgeable = results.records.filter((r: any) => !r.skipped && r.synthesis?.status === 200 && r.synthesis?.promptText);
@@ -648,6 +705,128 @@ async function runJudge(runDir: string, results: any) {
   save();
 }
 
+// ---------------------------------------------------------------- score without AI, and pairs
+
+const isScorable = (c: EvalCase | undefined): c is PromptCase & EvalCase => Array.isArray(c?.mustContain);
+const hasDocument = (r: any) => !r.skipped && r.synthesis?.status === 200 && typeof r.synthesis?.promptText === 'string';
+
+function runScore(results: any) {
+  const byId = new Map(EVAL_CASES.map((c) => [c.id, c]));
+  let scored = 0;
+  for (const rec of results.records.filter(hasDocument)) {
+    const c = byId.get(rec.caseId);
+    if (!isScorable(c)) continue;
+    rec.score = scorePrompt(c, rec.synthesis.promptText);
+    scored++;
+  }
+  console.log(`[score] ${scored} documents checked without AI`);
+}
+
+/** The older and the newer document of each pair. "self": run 1 and run 2 of the same prompts. */
+function pairsFor(results: any): Array<{ key: string; caseId: string; older: string; newer: string }> {
+  const withFile = process.env.EVAL_PAIR_WITH;
+  if (!withFile) throw new Error('the pairs phase needs EVAL_PAIR_WITH (results.json of the older run, or "self")');
+  const docs = results.records.filter(hasDocument);
+  const text = (r: any) => r.synthesis.promptText as string;
+  if (withFile === 'self') {
+    return docs.filter((r: any) => r.repeat === 1).flatMap((a: any) => {
+      const b = docs.find((r: any) => r.repeat === 2 && r.caseId === a.caseId && r.model === a.model);
+      return b ? [{ key: `self|${a.key}`, caseId: a.caseId, older: text(a), newer: text(b) }] : [];
+    });
+  }
+  const old = new Map<string, any>(JSON.parse(fs.readFileSync(withFile, 'utf8')).records.filter(hasDocument).map((r: any) => [r.key, r]));
+  return docs.flatMap((r: any) => (old.has(r.key) ? [{ key: r.key, caseId: r.caseId, older: text(old.get(r.key)), newer: text(r) }] : []));
+}
+
+async function runPairs(runDir: string, results: any) {
+  const names = list(process.env.EVAL_PAIR_JUDGES).length ? list(process.env.EVAL_PAIR_JUDGES) : ['lite', 'nemotron'];
+  if (names.length !== 2 || names.some((n) => !JUDGES[n]) || names[0] === names[1]) throw new Error('EVAL_PAIR_JUDGES needs two different judges');
+  const budget = budgetUsd();
+  const byId = new Map(EVAL_CASES.map((c) => [c.id, c]));
+  const records: PairRecord[] = (results.pairs ??= []);
+  const save = () => fs.writeFileSync(path.join(runDir, 'results.json'), JSON.stringify(results, null, 2));
+  const jobs = pairsFor(results).filter((p) => byId.has(p.caseId));
+  console.log(`[pairs] ${jobs.length} pairs, judges ${names.map((n) => JUDGES[n].name).join(' and ')}`);
+  for (const job of jobs) {
+    const c = byId.get(job.caseId)!;
+    let record = records.find((r) => r.key === job.key);
+    if (!record) records.push((record = { key: job.key, caseId: c.id, targetType: c.targetType, votes: [] }));
+    await Promise.all(names.map(async (name, i) => {
+      if (record.votes.some((v) => v.judge === name && v.vote !== null) || spentUsd >= budget) return; // resume support
+      const newFirst = newStandsFirst(job.key, i);
+      const prompt = pairPrompt({ ...c, questions: questionsOf(c) }, newFirst ? job.newer : job.older, newFirst ? job.older : job.newer);
+      const reply = await askJudge(JUDGES[name], prompt, parsePairReply);
+      record.votes = record.votes.filter((v) => v.judge !== name);
+      record.votes.push(reply?.choice
+        ? { judge: name, vote: toVote(reply.choice, newFirst), newFirst, reason: reply.reason }
+        : { judge: name, vote: null, newFirst, error: reply?.lastProblem ?? reply?.error });
+    }));
+    // A judge that was never asked (budget) must not turn the other one into a decision
+    for (const name of names) if (!record.votes.some((v) => v.judge === name)) record.votes.push({ judge: name, vote: null, newFirst: false, error: 'budget' });
+    results.spentUsdEstimate = Number(spentUsd.toFixed(4));
+    save();
+    console.log(`[pairs] ${job.key} ${record.votes.map((v) => `${v.judge}=${v.vote ?? v.error}`).join(' ')}`);
+  }
+}
+
+const SERIOUS = ['answer_used', 'contradiction', 'invented_fact', 'missing_section'];
+const seriousFaults = (r: any) => (r.score?.faults ?? []).filter((f: any) => SERIOUS.includes(f.check)).length;
+
+function summarizeScores(recs: any[]) {
+  const scored = recs.filter((r) => r.score);
+  const withFault = (check: string) => pct(scored.filter((r) => r.score.faults.some((f: any) => f.check === check)).length, scored.length);
+  const sum = (key: string) => scored.reduce((a, r) => a + r.score.answers[key], 0);
+  return {
+    documents: scored.length,
+    answersUsedPct: sum('used') + sum('missing') > 0 ? Number(((100 * sum('used')) / (sum('used') + sum('missing'))).toFixed(1)) : null,
+    answersUnsure: sum('unsure'),
+    contradictionPct: withFault('contradiction'),
+    inventedPct: withFault('invented_fact'),
+    missingSectionPct: withFault('missing_section'),
+    wrongLengthPct: withFault('length'),
+    vaguePerDocument: avg(scored.map((r) => r.score.faults.filter((f: any) => f.check === 'vague_requirement').length)),
+    seriousFaultsPerDocument: avg(scored.map(seriousFaults)),
+  };
+}
+
+/** Everything the newer phases found, per type, and the comparison with the older run where there is one. */
+function summarizeQuality(results: any) {
+  const recs = results.records.filter((r: any) => !r.skipped);
+  const byType = <T extends { targetType: string }, R>(items: T[], fn: (items: T[]) => R) =>
+    Object.fromEntries([...new Set(items.map((r) => r.targetType))].map((type) => [type, fn(items.filter((r) => r.targetType === type))]));
+  const pairs: PairRecord[] = (results.pairs ?? []).filter((p: PairRecord) => !p.key.startsWith('self|'));
+  const self: PairRecord[] = (results.pairs ?? []).filter((p: PairRecord) => p.key.startsWith('self|'));
+  const withFile = process.env.EVAL_PAIR_WITH;
+  const old = withFile && withFile !== 'self' ? JSON.parse(fs.readFileSync(withFile, 'utf8')).records.filter((r: any) => !r.skipped) : [];
+  const byId = new Map(EVAL_CASES.map((c) => [c.id, c]));
+  for (const r of old.filter((x: any) => !x.score && hasDocument(x))) {
+    const c = byId.get(r.caseId);
+    if (isScorable(c)) r.score = scorePrompt(c, r.synthesis.promptText);
+  }
+  const repeatsOf = (value: (r: any) => number | undefined): Array<[number, number]> =>
+    [recs, old].flatMap((all: any[]) => all.filter((r) => r.repeat === 2).flatMap((b) => {
+      const a = all.find((r) => r.repeat === 1 && r.caseId === b.caseId && r.model === b.model);
+      const [x, y] = [a && value(a), value(b)];
+      return typeof x === 'number' && typeof y === 'number' ? [[x, y] as [number, number]] : [];
+    }));
+  const measure = (value: (r: any) => number | undefined) => {
+    // Only documents that both runs measured: another mix of ideas would look like a difference
+    const has = (all: any[]) => new Set(all.filter((r) => typeof value(r) === 'number').map((r) => r.key));
+    const [inOld, inNew] = [has(old), has(recs)];
+    const values = (all: any[]) => all.filter((r) => inOld.has(r.key) && inNew.has(r.key)).map(value) as number[];
+    return compareWithNoise(values(old), values(recs), repeatsOf(value));
+  };
+  return {
+    score: recs.some((r: any) => r.score) ? { all: summarizeScores(recs), byType: byType(recs, summarizeScores) } : null,
+    pairs: pairs.length ? { all: summarizePairs(pairs), byType: byType(pairs, summarizePairs) } : null,
+    // The same prompts against themselves: every "win" here is noise
+    samePromptsTwice: self.length ? summarizePairs(self) : null,
+    againstOlderRun: old.length
+      ? { marks: measure((r) => r.judge?.overall), seriousFaults: measure((r) => (r.score ? seriousFaults(r) : undefined)) }
+      : null,
+  };
+}
+
 // ---------------------------------------------------------------- summary
 
 function avg(xs: number[]) {
@@ -684,7 +863,7 @@ function summarize(results: any) {
               .reduce((acc: Record<string, number>, s: string) => ((acc[s] = (acc[s] ?? 0) + 1), acc), {}),
             medianChars: median(rs.map((r) => r.synthesis?.chars).filter((n) => n > 0)),
             cutOff: pct(rs.filter((r) => r.synthesis?.truncated).length, rs.length),
-            questionsFromModel: pct(rs.filter((r) => r.questions?.status === 200 && !r.questions?.usedFallback).length, rs.length),
+            questionsFromModel: pct(rs.filter((r) => r.questions?.status === 200 && !r.questions?.usedFallback).length, rs.filter((r) => r.questions).length),
             questionsRejected: pct(rs.filter((r) => r.questions?.rejectedAfterAnswer).length, rs.length),
             refineOk: pct(rs.filter((r) => r.refine?.status === 200).length, rs.filter((r) => r.refine).length),
             medianSynthMs: median(rs.map((r) => r.synthesis?.ms)),
@@ -742,7 +921,7 @@ function summarize(results: any) {
       .slice(0, 12)
       .map((r: any) => ({ key: r.key, overall: r.judge.overall, issues: r.judge.top_issues, verdict: r.judge.verdict })),
     failures: recs
-      .filter((r: any) => r.synthesis?.status !== 200 || r.questions?.status !== 200 || (r.refine && r.refine.status !== 200))
+      .filter((r: any) => r.synthesis?.status !== 200 || (r.questions && r.questions.status !== 200) || (r.refine && r.refine.status !== 200))
       .map((r: any) => ({ key: r.key, questions: r.questions?.status, synthesis: r.synthesis?.status, synthCode: r.synthesis?.errorCode, refine: r.refine?.status, refineCode: r.refine?.errorCode })),
   };
 }
@@ -752,6 +931,7 @@ function summarize(results: any) {
 describe('prompt quality evaluation (live AI calls)', () => {
   it('runs', async () => {
     loadProviderKeys();
+    if (DRY) vi.stubGlobal('fetch', () => { throw new Error('a dry run must not use the network'); });
     // Route warnings stay quiet, but are kept with the call they belong to (provider failure reasons)
     vi.spyOn(console, 'warn').mockImplementation((...a: unknown[]) => {
       const store = als.getStore();
@@ -770,11 +950,16 @@ describe('prompt quality evaluation (live AI calls)', () => {
     if (phases.includes('generate')) await runGeneration(runDir, results);
     if (phases.includes('intent')) await runIntent(runDir, results);
     if (phases.includes('judge')) await runJudge(runDir, results);
+    if (phases.includes('score')) runScore(results);
+    if (phases.includes('pairs')) await runPairs(runDir, results);
+    if (phases.includes('score')) fs.writeFileSync(file, JSON.stringify(results, null, 2));
     if (phases.includes('summary')) {
-      const summary = summarize(results);
+      const quality = summarizeQuality(results);
+      const summary = { ...summarize(results), quality };
       fs.writeFileSync(path.join(runDir, 'summary.json'), JSON.stringify(summary, null, 2));
-      console.log(JSON.stringify({ overall: summary.overall, byModel: summary.byModel, byRole: summary.byRole, judgeConsistency: summary.judgeConsistency, crossJudge: summary.crossJudge, spent: summary.spentUsdEstimate }, null, 2));
+      console.log(JSON.stringify({ overall: summary.overall, byModel: summary.byModel, byRole: summary.byRole, judgeConsistency: summary.judgeConsistency, crossJudge: summary.crossJudge, quality, spent: summary.spentUsdEstimate }, null, 2));
     }
+    if (DRY) console.log(`[eval] DRY RUN, no AI was asked. The real run costs at most $${spentUsd.toFixed(2)} (prices in cases.ts).`);
     expect(results.records.length + (results.intent?.length ?? 0)).toBeGreaterThan(0);
   });
 });

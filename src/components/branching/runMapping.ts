@@ -54,20 +54,30 @@ export function visualForEvent(e: EngineEvent): NodeRunState | null {
 export function describeRun(summary: RunSummary): { text: string; tone: 'success' | 'info' | 'error' } {
   const ran = summary.order.map((id) => summary.results[id]).filter(Boolean);
   const worked = ran.filter((r) => !r.skipped && !r.error).length;
-  const failed = ran.filter((r) => r.error && r.error.code !== 'CANCELLED').length;
+  const refusals = ran.filter((r) => r.error?.code === 'CONTENT_REFUSED').length;
+  const failed = ran.filter((r) => r.error && r.error.code !== 'CANCELLED' && r.error.code !== 'CONTENT_REFUSED').length;
   const skipped = ran.filter((r) => r.skipped).length;
   const secs = summary.durationMs < 1000 ? '<1s' : `${(summary.durationMs / 1000).toFixed(1)}s`;
   const ai = summary.aiCalls === 1 ? '1 AI call' : `${summary.aiCalls} AI calls`;
   const skippedText = skipped ? `, ${skipped} skipped by a decision` : '';
   if (summary.status === 'cancelled') return { text: `Stopped. ${worked} ${worked === 1 ? 'step' : 'steps'} finished first.`, tone: 'info' };
   if (summary.status === 'success') return { text: `Done: ${worked} ${worked === 1 ? 'step' : 'steps'} in ${secs}, ${ai}${skippedText}.`, tone: 'success' };
-  if (summary.status === 'partial') return { text: `${worked} ${worked === 1 ? 'step' : 'steps'} worked, ${failed} ${failed === 1 ? 'needs' : 'need'} a fix (marked red)${skippedText}.`, tone: 'error' };
-  return { text: failed ? `The run failed: ${failed} ${failed === 1 ? 'step needs' : 'steps need'} a fix (marked red).` : 'Nothing could run. Check the Pipeline doctor.', tone: 'error' };
+  if (refusals > 0 && failed === 0) {
+    const noun = refusals === 1 ? 'step could not run' : 'steps could not run';
+    return {
+      text: worked > 0 ? `${worked} ${worked === 1 ? 'step' : 'steps'} finished; ${refusals} ${noun} with that text${skippedText}.` : `${refusals} ${noun} with that text.`,
+      tone: 'info',
+    };
+  }
+  const totalFailed = failed + refusals;
+  if (summary.status === 'partial') return { text: `${worked} ${worked === 1 ? 'step' : 'steps'} worked, ${totalFailed} ${totalFailed === 1 ? 'needs' : 'need'} a fix (marked red)${skippedText}.`, tone: 'error' };
+  return { text: totalFailed ? `The run failed: ${totalFailed} ${totalFailed === 1 ? 'step needs' : 'steps need'} a fix (marked red).` : 'Nothing could run. Check the Pipeline doctor.', tone: 'error' };
 }
 
 /** What step-by-step mode says after each step. */
 export function explainStep(result: NodeResult | undefined, title: string): string {
   if (!result) return `${title}: nothing happened.`;
+  if (result.error?.code === 'CONTENT_REFUSED') return `${title} not run: ${result.error.message}`;
   if (result.error) return `${title} failed: ${result.error.message}${result.error.hint ? ` ${result.error.hint}` : ''}`;
   if (result.skipped) return `${title} was skipped: ${result.text === '[Skipped: an earlier step failed]' ? 'an earlier step failed.' : 'the path into it was turned off by a decision.'}`;
   if (result.reason) return `${title}: ${result.reason}`;

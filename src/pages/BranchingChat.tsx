@@ -30,7 +30,7 @@ import { cn } from '../lib/utils';
 import { isDesktopApp } from '../lib/platform';
 import { motion, AnimatePresence } from 'framer-motion';
 import { AI_AGENTS, AgentIcon } from '../components/ui/RichInput';
-import { testPrompt, saveWorkflow, loadWorkflows, deleteWorkflow } from '../lib/api';
+import { testPrompt, isRefusalError, saveWorkflow, loadWorkflows, deleteWorkflow } from '../lib/api';
 import { openApiKeyModal } from '../lib/apiKeyEvents';
 import { showToast } from '../lib/notify';
 import { runSandboxedCode } from '../lib/sandboxedCode';
@@ -626,7 +626,25 @@ ${upstreamText || data.description}`;
       } : n));
     } catch (err: any) {
       console.error(err);
-      setNodes(nodes => nodes.map(n => n.id === id ? { ...n, data: { ...n.data, status: 'error', output: err.message || 'Execution failed' } } : n));
+      const msg = err?.message || 'Execution failed';
+      if (isRefusalError(err)) {
+        setNodes(nodes => nodes.map(n => n.id === id ? {
+          ...n,
+          data: {
+            ...n.data,
+            status: 'error',
+            output: msg,
+            result: {
+              kind: 'text',
+              text: msg,
+              error: { code: 'CONTENT_REFUSED', message: msg, hint: 'Edit the step text and try again.' },
+              meta: { nodeId: id, nodeType: String(n.data.nodeType || 'prompt'), startedAt: new Date().toISOString(), durationMs: 0, aiCalls: 1 },
+            },
+          }
+        } : n));
+      } else {
+        setNodes(nodes => nodes.map(n => n.id === id ? { ...n, data: { ...n.data, status: 'error', output: msg } } : n));
+      }
     }
   };
 
@@ -925,7 +943,7 @@ ${upstreamText || data.description}`;
         {data.nodeType === 'output' && (
           <div className="flex flex-col gap-1.5">
             {data.status === 'error' && data.output ? (
-              <div data-tour="result"><ErrorHelp message={data.output} nodeType={data.nodeType} hint={data.result?.error?.hint} /></div>
+              <div data-tour="result"><ErrorHelp message={data.output} nodeType={data.nodeType} hint={data.result?.error?.hint} code={data.result?.error?.code} /></div>
             ) : (
             <div data-tour="result" className="p-2.5 bg-black/70 rounded-lg border border-emerald-500/30 text-[11px] font-mono text-emerald-400/90 max-h-[110px] overflow-y-auto custom-scrollbar leading-relaxed" data-lenis-prevent="true">
               {data.output || (
@@ -1011,7 +1029,7 @@ ${upstreamText || data.description}`;
 
         {data.nodeType !== 'output' && data.output && (
           data.status === 'error' ? (
-            <div data-tour="result" className="mt-1"><ErrorHelp message={data.output} nodeType={data.nodeType} hint={data.result?.error?.hint} /></div>
+            <div data-tour="result" className="mt-1"><ErrorHelp message={data.output} nodeType={data.nodeType} hint={data.result?.error?.hint} code={data.result?.error?.code} /></div>
           ) : (
           <div data-tour="result" className="mt-1 p-2 bg-black/60 rounded-lg border border-white/10 text-[11px] text-gray-300 max-h-[80px] overflow-y-auto custom-scrollbar font-mono" data-lenis-prevent="true">
             {data.output}
@@ -3055,7 +3073,21 @@ function FlowEditor({ initialWorkflow, onBackToDashboard }: FlowEditorProps) {
                       );
                       onNodeDataChange(activeNode.id, { status: 'success', output });
                     } catch (err: any) {
-                      onNodeDataChange(activeNode.id, { status: 'error', output: err.message || 'Execution failed' });
+                      const msg = err?.message || 'Execution failed';
+                      if (isRefusalError(err)) {
+                        onNodeDataChange(activeNode.id, {
+                          status: 'error',
+                          output: msg,
+                          result: {
+                            kind: 'text',
+                            text: msg,
+                            error: { code: 'CONTENT_REFUSED', message: msg, hint: 'Edit the step text and try again.' },
+                            meta: { nodeId: activeNode.id, nodeType: String(activeNode.data.nodeType || 'prompt'), startedAt: new Date().toISOString(), durationMs: 0, aiCalls: 1 },
+                          },
+                        });
+                      } else {
+                        onNodeDataChange(activeNode.id, { status: 'error', output: msg });
+                      }
                     }
                   }}
                   className="w-full py-3 bg-white text-black rounded-xl font-semibold text-xs uppercase tracking-wider flex items-center justify-center hover:bg-gray-200 transition-colors shadow-lg shrink-0 mt-4 active:scale-[0.98]"

@@ -11,7 +11,8 @@ vi.mock('../../api/_lib/auth.js', () => ({
 vi.mock('../../api/_lib/db.js', () => ({
   getDb: () => async (strings: TemplateStringsArray, ...values: unknown[]) => {
     if (strings.join('$').includes('INSERT INTO "PaymentRecord"')) h.inserts.push(values);
-    return [];
+    // create-order asks first whether the database can store what a payment buys (billingReady)
+    return strings.join('$').includes('has_column_privilege') ? [{ ready: true }] : [];
   },
   logSecurityEvent: async () => {},
 }));

@@ -158,6 +158,7 @@ export type LimiterPreset =
   | 'refine'
   | 'test'
   | 'prompts'
+  | 'rating'
   | 'workflows'
   | 'general'
   | 'health'
@@ -184,6 +185,8 @@ const PRESET_CONFIGS: Record<LimiterPreset, PresetConfig> = {
   refine: { requests: 24, windowSeconds: 60, prefix: 'ratelimit:ai:refine' },
   test: { requests: 20, windowSeconds: 60, prefix: 'ratelimit:ai:test' },
   prompts: { requests: 80, windowSeconds: 60, prefix: 'ratelimit:prompts' },
+  // Thumbs up / down for a document (per account)
+  rating: { requests: 20, windowSeconds: 60, prefix: 'ratelimit:prompts:rate' },
   workflows: { requests: 80, windowSeconds: 60, prefix: 'ratelimit:workflows' },
   general: { requests: 120, windowSeconds: 60, prefix: 'ratelimit:general' },
   health: { requests: 300, windowSeconds: 60, prefix: 'ratelimit:health' },

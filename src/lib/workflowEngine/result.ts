@@ -67,13 +67,22 @@ export const ERROR_TEXT: Record<string, { message: string; hint: string }> = {
   CANCELLED: { message: 'The run was stopped.', hint: 'Press Run again when you are ready.' },
   CYCLE: { message: 'These steps are connected in a loop, so there is no place to start.', hint: 'Remove one of the wires in the loop.' },
   CODE_FAILED: { message: 'The script failed.', hint: 'Check the script; it must return a value, e.g. return input.toUpperCase();' },
+  CONTENT_REFUSED: {
+    message: 'This step could not run with that text.',
+    hint: 'Change the text in this step to describe a different prompt or task.',
+  },
   AI_FAILED: { message: 'The AI step failed.', hint: 'Try again in a moment. If it keeps failing, shorten the prompt.' },
   UNKNOWN_NODE: { message: 'This kind of step is not known to this version of Bedrock.', hint: 'Delete it, or update the app.' },
 };
 
 export function makeError(node: WorkflowNode, code: string, timing: ResultTiming, detail?: string): NodeResult {
   const known = ERROR_TEXT[code] ?? ERROR_TEXT.AI_FAILED;
-  const message = detail ? `${known.message} (${detail})` : known.message;
+  const message =
+    code === 'CONTENT_REFUSED' && detail
+      ? detail
+      : detail
+        ? `${known.message} (${detail})`
+        : known.message;
   return {
     kind: 'text',
     text: message,
@@ -108,6 +117,17 @@ export function toEngineError(err: unknown, fallbackCode: string): EngineError {
   if (e?.name === 'AbortError') return new EngineError('CANCELLED');
   if (e?.code === 'FREE_TIER_QUOTA_EXCEEDED' || e?.code === 'QUOTA_EXCEEDED' || e?.statusCode === 429 || e?.status === 429) {
     return new EngineError('QUOTA_EXCEEDED');
+  }
+  if (
+    e?.code === 'IDEA_NOT_ALLOWED' ||
+    e?.code === 'IDEA_NEEDS_SUPPORT' ||
+    e?.code === 'IDEA_NEEDS_DETAIL' ||
+    e?.code === 'CONTENT_NOT_ALLOWED' ||
+    e?.code === 'CONTENT_REFUSED' ||
+    e?.statusCode === 422 ||
+    e?.status === 422
+  ) {
+    return new EngineError('CONTENT_REFUSED', message.slice(0, 300) || undefined);
   }
   return new EngineError(fallbackCode, message.slice(0, 300) || undefined);
 }

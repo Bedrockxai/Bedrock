@@ -2,6 +2,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { authenticateRequest } from '../_lib/auth.js';
 import { getDb } from '../_lib/db.js';
 import { enforceRateLimit } from '../_lib/rateLimiter.js';
+import { saveRating } from '../_lib/rating.js';
 import { DATA_LIMITS, sendDbFailure, firstFieldError, clampText, dbLimitKind, parseListQuery, encodeCursor, newRowId, serverRowId } from '../_lib/dataHttp.js';
 
 /** Tags are stored as JSON text; a damaged value must not break the whole list. */
@@ -45,6 +46,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const user = await authenticateRequest(req);
   if (!user) {
     return res.status(401).json({ error: 'Unauthorized' });
+  }
+
+  // POST /api/prompts?action=rate: thumbs up or down for a generated document. Here because the hosting plan allows
+  // 12 function files and all 12 are used.
+  if (req.query.action === 'rate') {
+    if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+    if (!(await enforceRateLimit(req, res, 'rating', user.id))) return;
+    return saveRating(req.body, user.id, res);
   }
 
   const sql = getDb();

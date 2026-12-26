@@ -1,5 +1,8 @@
 import { z } from 'zod';
-import { parseQuestionReply, roleKey, type QuestionReply } from './useCaseProfiles';
+import { canonicalProfileId, parseQuestionReply, roleKey, type QuestionReply } from './useCaseProfiles';
+
+/** Our own name of the type: these texts go into prompts, and `targetType` can be any text of a client. */
+const targetName = (targetType: string): string => canonicalProfileId(targetType);
 
 // No runtime code generation: zod otherwise probes `Function('')` to pick a faster path, which a strict
 // Content-Security-Policy (no 'unsafe-eval') reports as a violation on every page. Same results either way.
@@ -385,7 +388,7 @@ export const TARGET_BLUEPRINT_SECTIONS: Record<string, BlueprintSectionRequireme
   coding_agent: [
     {
       name: 'Role Definition & Philosophy',
-      patterns: [/role\s+definition/i, /architectural\s+philosophy/i, /principal\s+software/i, /system\s+directive/i],
+      patterns: [/role\s+definition/i, /role\s+persona/i, /operational\s+directives/i, /architectural\s+philosophy/i, /principal\s+software/i, /system\s+directive/i],
       description: 'Role definition and architectural persona',
     },
     {
@@ -400,7 +403,7 @@ export const TARGET_BLUEPRINT_SECTIONS: Record<string, BlueprintSectionRequireme
     },
     {
       name: 'Strict Negative Constraints Matrix',
-      patterns: [/negative\s+constraints/i, /anti-patterns/i, /never\s+do/i, /forbidden/i],
+      patterns: [/negative[\s_-]+constraints/i, /anti-patterns/i, /never\s+do/i, /forbidden/i],
       description: 'Explicit negative constraints matrix (no any, no TODOs, no swallowed errors)',
     },
     {
@@ -410,7 +413,7 @@ export const TARGET_BLUEPRINT_SECTIONS: Record<string, BlueprintSectionRequireme
     },
     {
       name: 'Phased Implementation & Verification Protocol',
-      patterns: [/verification\s+(?:protocol|checklist)/i, /definition\s+of\s+done/i, /npm\s+run/i, /vitest/i, /tsc\s+--noEmit/i],
+      patterns: [/verification\s+(?:protocol|checklist)/i, /phased\s+implementation/i, /implementation\s+sequence/i, /automated\s+verification/i, /definition\s+of\s+done/i, /npm\s+run/i, /vitest/i, /tsc\s+--noEmit/i],
       description: 'Executable verification checklist with runnable terminal commands',
     },
   ],
@@ -531,7 +534,8 @@ export function detectForbiddenTerms(
   const lazyStubs: string[] = [];
 
   const lowerText = text.toLowerCase();
-  const isMedia = targetType === 'image_generation' || targetType === 'video_generation';
+  const resolvedRole = roleKey(targetType);
+  const isMedia = resolvedRole === 'image_generation' || resolvedRole === 'video_generation';
   const ideaWantsCode = isIdeaRequestingCode(userIdea);
 
   // 1. Check for media forbidden coding terms (only if target is media and user didn't ask for code)
@@ -572,7 +576,7 @@ const QUESTION_COUNT: Record<QuestionReply['clarity'], { min: number; max: numbe
   clear: { min: 0, max: 1 },
 };
 
-const INTERNAL_QUESTION_TEXT = /UNTRUSTED_USER_INPUT|not_a_request|OUTPUT FORMAT \(strict\)|FOCUS FOR THIS FIELD|STEP [123]\. (?:INTENT|CLARITY|QUESTIONS)/i;
+const INTERNAL_QUESTION_TEXT = /UNTRUSTED_USER_INPUT|not_a_request|off_topic|not_allowed|needs_support|OUTPUT FORMAT \(strict\)|FOCUS FOR THIS FIELD|STEP [123]\. (?:INTENT|CLARITY|QUESTIONS)/i;
 
 /**
  * Best guess of a prompt document's role from the sections it contains (for refine).
@@ -618,14 +622,27 @@ export function validateQuestionsOutput(
     return { isValid: false, issues, forbiddenTermsFound: [], missingSections: [] };
   }
 
-  if (reply.intent === 'not_a_request' && options?.force !== true) {
+  const isForced = options?.force === true;
+  if (reply.intent === 'not_allowed' || reply.intent === 'needs_support') {
     return {
       isValid: true,
       issues: [],
       forbiddenTermsFound: [],
       missingSections: [],
       data: [],
-      intent: 'not_a_request',
+      intent: reply.intent,
+      clarity: 'vague',
+    };
+  }
+
+  if ((reply.intent === 'not_a_request' || reply.intent === 'off_topic') && !isForced) {
+    return {
+      isValid: true,
+      issues: [],
+      forbiddenTermsFound: [],
+      missingSections: [],
+      data: [],
+      intent: reply.intent,
       clarity: 'vague',
     };
   }
@@ -664,7 +681,7 @@ export function validateQuestionsOutput(
       issues.push({
         type: 'forbidden_term',
         term,
-        message: `Question text contains forbidden coding term "${term}" for target "${targetType}"`,
+        message: `Question text contains forbidden coding term "${term}" for target "${targetName(targetType)}"`,
       });
     }
   }
@@ -738,7 +755,7 @@ export function validateSynthesisOutput(
     issues.push({
       type: 'forbidden_term',
       term,
-      message: `Prompt contains forbidden coding term "${term}" for media target "${targetType}".`,
+      message: `Prompt contains forbidden coding term "${term}" for media target "${targetName(targetType)}".`,
     });
   }
 
@@ -812,7 +829,7 @@ ${validation.forbiddenTermsFound.length > 0 ? `3. STRICT FORBIDDEN TERMS: The fo
 4. NO conversational fluff or preamble.`;
 
     const repairUserPrompt = `REPAIR DIRECTIVE:
-Your previous question reply failed Bedrock quality validation for target "${targetType}".
+Your previous question reply failed Bedrock quality validation for target "${targetName(targetType)}".
 
 Validation Errors Found:
 ${issuesListStr}
@@ -832,32 +849,28 @@ You MUST immediately regenerate the entire specification adhering strictly to th
 
 CRITICAL REPAIR RULES:
 1. ZERO CONVERSATIONAL FLUFF: Never output greetings, preambles, or conversational transitions. Start directly with '# [Project Title] - Master Specification'.
-2. PURGE ALL FORBIDDEN TERMS: ${validation.forbiddenTermsFound.length > 0 ? `The target is "${targetType}". The following forbidden terms were detected and MUST be eliminated completely: [${forbiddenTermsStr}]. DO NOT mention any software frameworks, npm packages, or coding syntax.` : 'Eliminate all lazy stubs, placeholders, and filler.'}
+2. PURGE ALL FORBIDDEN TERMS: ${validation.forbiddenTermsFound.length > 0 ? `The target is "${targetName(targetType)}". The following forbidden terms were detected and MUST be eliminated completely: [${forbiddenTermsStr}]. DO NOT mention any software frameworks, npm packages, or coding syntax.` : 'Eliminate all lazy stubs, placeholders, and filler.'}
 3. ENFORCE ALL REQUIRED BLUEPRINT SECTIONS: The output MUST explicitly contain every missing section:
 ${missingSectionsStr}
 4. PUBLICATION-GRADE MARKDOWN: Output strictly in pure GitHub-flavored Markdown. Do NOT wrap in JSON objects, quotes, or codeblocks.`;
 
-  const excerpt = previousOutput.length > 600
-    ? previousOutput.slice(0, 300) + '\n...[trimmed]...\n' + previousOutput.slice(-300)
-    : previousOutput;
-
   const repairUserPrompt = `CRITICAL ARCHITECTURAL REPAIR REQUIRED:
-Target Specification Type: "${targetType}"
+Target Specification Type: "${targetName(targetType)}"
 Project Concept: "${userIdea}"
 
 YOUR PREVIOUS ATTEMPT FAILED WITH THE FOLLOWING VALIDATION VIOLATIONS:
 ${issuesListStr}
 
-${validation.forbiddenTermsFound.length > 0 ? `❌ FORBIDDEN TERMS DETECTED: [${forbiddenTermsStr}]\nThis target is "${targetType}". Software/programming terms are strictly forbidden. You must completely replace them with domain-appropriate specifications.` : ''}
+${validation.forbiddenTermsFound.length > 0 ? `❌ FORBIDDEN TERMS DETECTED: [${forbiddenTermsStr}]\nThis target is "${targetName(targetType)}". Software/programming terms are strictly forbidden. You must completely replace them with domain-appropriate specifications.` : ''}
 
 ${validation.missingSections.length > 0 ? `❌ MISSING REQUIRED SECTIONS:\n${missingSectionsStr}` : ''}
 
-Previous Flawed Attempt Excerpt:
+Your Complete Previous Attempt:
 """
-${excerpt}
+${previousOutput}
 """
 
-Regenerate the entire production-grade prompt document from scratch now.
+Write the entire production-grade prompt document again now. Keep every part of the previous attempt that is right, word for word, and every bracketed fill-in field.
 Resolve ALL violations listed above, include EVERY required blueprint section, remove all forbidden terms, and begin directly with the document title in Markdown.`;
 
   return { repairUserPrompt, repairSystemPrompt };

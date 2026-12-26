@@ -791,7 +791,7 @@ export function RichInput({
           onKeyDown={handleKeyDown}
           placeholder={placeholderText}
           data-lenis-prevent="true"
-          className="w-full min-h-[110px] max-h-[500px] resize-none bg-transparent p-6 text-lg text-white placeholder:text-zinc-500 focus:outline-none leading-relaxed"
+          className="w-full min-h-[110px] max-h-[500px] resize-none bg-transparent p-6 text-lg text-white placeholder:text-zinc-500 focus:outline-none leading-relaxed ph-no-capture"
         />
 
         {/* Bottom Toolbar */}

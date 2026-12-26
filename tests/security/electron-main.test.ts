@@ -149,6 +149,17 @@ describe('shell.openExternal scheme allow-list', () => {
     state.windowOpenHandler!({ url: 'http://example.com/' });
     expect(shell.openExternal).toHaveBeenCalledTimes(2);
   });
+
+  it('of all phone links only the helpline opens', () => {
+    const willNavigate = state.webContentsEvents.get('will-navigate')!;
+    for (const url of ['tel:1441', 'tel:144160', 'tel:+9114416', 'tel:14416,,900', 'tel:14416?x=1', 'tel:14416#1', 'tel:%2A21%2A1%23', 'sms:14416', 'facetime:14416', 'callto:14416']) {
+      willNavigate({ preventDefault() {} }, url);
+      state.windowOpenHandler!({ url });
+    }
+    expect(shell.openExternal).not.toHaveBeenCalled();
+    willNavigate({ preventDefault() {} }, 'tel:14416');
+    expect(shell.openExternal.mock.calls).toEqual([['tel:14416']]);
+  });
 });
 
 describe('in-app navigation', () => {
@@ -297,12 +308,16 @@ describe('in-app popups', () => {
     expect(shell.openExternal).toHaveBeenCalledTimes(7);
   });
 
-  it('opens sign-in hosts in-app over https only; plain http only for this computer\'s loopback address', () => {
+  it('opens sign-in hosts in-app over https only; plain http only for the app\'s own address, not for other local ports', () => {
     for (const url of ['http://accounts.google.com/o/oauth2/v2/auth', 'http://github.com/login/oauth', 'http://clerk.bedrockxai.com/v1/oauth']) {
       expect(state.windowOpenHandler!({ url }).action).toBe('deny');
     }
-    for (const url of ['http://127.0.0.1:43123/#/browser-auth', 'http://localhost:5173/sso-callback']) {
+    const { port } = new URL(base);
+    for (const url of [`http://127.0.0.1:${port}/#/browser-auth`, `http://localhost:${port}/sso-callback`]) {
       expect(state.windowOpenHandler!({ url }).action).toBe('allow');
+    }
+    for (const url of ['http://127.0.0.1:1/#/browser-auth', 'http://localhost:1/sso-callback', 'http://[::1]:1/']) {
+      expect(state.windowOpenHandler!({ url }).action).toBe('deny');
     }
   });
 
@@ -329,10 +344,10 @@ describe('in-app popups', () => {
 
   it('lets a sign-in popup follow OAuth redirects, but never to local files or other schemes', () => {
     const popup = openPopup();
-    for (const url of ['https://accounts.google.com/signin/oauth', 'https://clerk.bedrockxai.com/v1/oauth_callback', 'http://127.0.0.1:43123/sso-callback', 'about:blank']) {
+    for (const url of ['https://accounts.google.com/signin/oauth', 'https://clerk.bedrockxai.com/v1/oauth_callback', `${base}/sso-callback`, 'about:blank']) {
       expect(popup.navigate(url)).toBe('allowed');
     }
-    for (const url of ['file:///C:/Windows/System32/drivers/etc/hosts', 'javascript:alert(1)', 'ms-msdt:/id', 'http://evil.example/phish', 'data:text/html,<h1>x</h1>']) {
+    for (const url of ['file:///C:/Windows/System32/drivers/etc/hosts', 'javascript:alert(1)', 'ms-msdt:/id', 'http://evil.example/phish', 'http://127.0.0.1:1/sso-callback', 'data:text/html,<h1>x</h1>']) {
       expect(popup.navigate(url)).toBe('blocked');
       expect(popup.navigate(url, 'will-redirect')).toBe('blocked');
     }

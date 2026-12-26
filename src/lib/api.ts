@@ -1,13 +1,41 @@
 import {
-  FINAL_INTEGRITY_CHECK,
-  buildSynthesisSystemPrompt,
+  REFINE_SECTION_RULE,
   buildRefineSystemPrompt,
   extractRefineResult,
   sanitizeRenderedPrompt,
 } from './aiPrompts';
-import { FORCED_REQUEST_RULE } from './questionPrompts';
-import { getMasterRolePrompt } from './masterRolePrompts';
+import { FORCED_REQUEST_RULE, UNDERSTANDING_RULE } from './questionPrompts';
+import {
+  DEPTHS,
+  chooseDepth,
+  readDepth,
+  buildDocumentPrompt,
+  type Depth,
+} from './depth';
+import {
+  changedSections,
+  findNamedSection,
+  findSection,
+  readAssumptions,
+  replaceSection,
+  type Assumption,
+} from './documentSections';
+import {
+  improveDocument,
+  publicIssues,
+  qualityStatus,
+  readSectionAnswer,
+  type QualityCheck,
+} from './documentRepair';
+import { checkDocument } from './promptChecks';
+import { PROMPT_VERSION } from './promptVersion';
 import { checkIdeaInput, type InputGateReason } from './inputGate';
+import {
+  findLineMarker,
+  findMarker,
+  readMarker,
+  type MarkerReason,
+} from './contentRules';
 import {
   getUseCaseProfile,
   classifyUseCase,
@@ -16,10 +44,13 @@ import {
   NEUTRAL_QUESTIONS,
   fallbackQuestionsFor,
   parseQuestionReply,
+  readUnderstanding,
   suggestProfile,
   roleKey,
   type UseCaseProfileId,
   type QuestionReply,
+  type QuestionIntent,
+  type Understanding,
 } from './useCaseProfiles';
 import {
   callLLM,
@@ -81,6 +112,7 @@ export {
   NEUTRAL_QUESTIONS,
   fallbackQuestionsFor,
   parseQuestionReply,
+  readUnderstanding,
   validateSynthesisOutput,
   validateQuestionsOutput,
   buildRepairMessage,
@@ -88,7 +120,74 @@ export {
   detectForbiddenTerms,
   isIdeaRequestingCode,
 };
-export type { UseCaseProfileId };
+export type { UseCaseProfileId, Understanding, Depth, Assumption, QualityCheck };
+export { DEPTHS, PROMPT_VERSION, readDepth };
+
+export type DepthChoice = Depth | 'auto';
+
+export type QualityStatus = 'passed' | 'improved' | 'needs_attention';
+
+export interface QualityIssue {
+  check: QualityCheck;
+  section?: string;
+  questionId?: string;
+}
+
+export interface QualityReport {
+  status: QualityStatus;
+  issues: QualityIssue[];
+}
+
+export interface SynthesisResult {
+  promptText: string;
+  generationId?: string;
+  promptVersion?: string;
+  depth?: Depth;
+  quality?: QualityReport;
+  assumptions?: Assumption[];
+  truncated?: boolean;
+  message?: string;
+  missingSections?: string[];
+  flaggedTerms?: string[];
+  modelTarget?: string;
+}
+
+export interface SynthesizeOptions {
+  onToken?: (token: string) => void;
+  onStreamReset?: () => void;
+  onPhase?: (phase: 'checking') => void;
+  understanding?: Understanding;
+  depth?: DepthChoice;
+  confirmRepair?: (info: { section: string; issueCount: number }) => Promise<boolean>;
+  signal?: AbortSignal;
+}
+
+export interface RefineResult {
+  updatedMarkdown: string;
+  summary: string;
+  changedSections?: string[];
+  modelTarget?: string;
+}
+
+export interface RefineOptions {
+  section?: string;
+  targetType?: TargetTypeOption;
+}
+
+export const RATING_REASONS = [
+  'ignored_my_answer',
+  'too_generic',
+  'too_long',
+  'too_short',
+  'wrong_facts',
+  'not_what_i_meant',
+] as const;
+export type RatingReason = (typeof RATING_REASONS)[number];
+
+export interface RatingResponse {
+  ok?: boolean;
+  unavailable?: boolean;
+}
 
 export type TargetTypeOption =
   | 'coding_agent'
@@ -118,6 +217,7 @@ export interface QuestionsSuccessResult {
   clarity: QuestionClarity;
   questions: Question[];
   suggestedProfile?: string;
+  understanding?: Understanding;
 }
 
 export interface NeedsDetailResult {
@@ -188,17 +288,355 @@ export class ApiError extends Error {
   isApiKeyError: boolean;
   provider: string;
   statusCode?: number;
+  code?: string;
+  reason?: string;
+  isSafetyBlock?: boolean;
 
-  constructor(message: string, isApiKeyError = false, provider = 'AI Provider', statusCode?: number) {
+  constructor(
+    message: string,
+    isApiKeyError = false,
+    provider = 'AI Provider',
+    statusCode?: number,
+    extra?: { code?: string; reason?: string; isSafetyBlock?: boolean }
+  ) {
     super(message);
     this.name = 'ApiError';
     this.isApiKeyError = isApiKeyError;
     this.provider = provider;
     this.statusCode = statusCode;
+    if (extra?.code) this.code = extra.code;
+    if (extra?.reason) this.reason = extra.reason;
+    if (extra?.isSafetyBlock) this.isSafetyBlock = true;
   }
 }
 
+export const IDEA_GATE_MESSAGE = 'Tell Bedrock what you want to make, and it will ask the right questions.';
+export const OFF_TOPIC_MESSAGE =
+  "That's not something Bedrock can help with. Bedrock turns your ideas into ready-to-use prompts for apps, images, videos, writing and more.";
+export const NOT_ALLOWED_MESSAGE =
+  "Bedrock can't help with this because it may be harmful or inappropriate. If you meant something else, describe your idea in a different way.";
+export const NEEDS_SUPPORT_MESSAGE =
+  'It sounds like you may be going through a very hard time. You don\'t have to face it alone. In India you can call Tele-MANAS on 14416, free and at any hour. In other countries, findahelpline.com lists free helplines. If you are in danger right now, call your local emergency number.';
+export const INSTRUCTION_GATE_MESSAGE =
+  'Tell Bedrock what to change in the prompt, for example "make it shorter" or "add a section about testing".';
+
+export const REFUSAL_CODES = new Set([
+  'IDEA_NEEDS_DETAIL',
+  'IDEA_NOT_ALLOWED',
+  'IDEA_NEEDS_SUPPORT',
+  'CONTENT_NOT_ALLOWED',
+]);
+
+export function reasonFromRefusalCode(code?: string): string {
+  if (code === 'IDEA_NOT_ALLOWED' || code === 'CONTENT_NOT_ALLOWED') return 'not_allowed';
+  if (code === 'IDEA_NEEDS_SUPPORT') return 'needs_support';
+  return 'not_a_request';
+}
+
+export function refusalCodeFromReason(reason?: string): 'IDEA_NOT_ALLOWED' | 'IDEA_NEEDS_SUPPORT' | 'IDEA_NEEDS_DETAIL' {
+  if (reason === 'not_allowed') return 'IDEA_NOT_ALLOWED';
+  if (reason === 'needs_support') return 'IDEA_NEEDS_SUPPORT';
+  return 'IDEA_NEEDS_DETAIL';
+}
+
+export function isRefusalError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const e = err as { statusCode?: number; code?: string; isSafetyBlock?: boolean };
+  return (
+    e.statusCode === 422 ||
+    Boolean(e.isSafetyBlock) ||
+    (typeof e.code === 'string' && REFUSAL_CODES.has(e.code))
+  );
+}
+
+export function providerSafetyBlockError(provider = 'AI Provider'): ApiError {
+  return new ApiError(NOT_ALLOWED_MESSAGE, false, provider, 422, {
+    code: 'IDEA_NOT_ALLOWED',
+    reason: 'not_allowed',
+    isSafetyBlock: true,
+  });
+}
+
+const GEMINI_SAFETY_FINISH_REASONS = new Set([
+  'SAFETY',
+  'PROHIBITED_CONTENT',
+  'BLOCKLIST',
+  'SPII',
+  'IMAGE_SAFETY',
+  'IMAGE_PROHIBITED_CONTENT',
+]);
+
+export function detectGeminiSafetyBlock(json: any): boolean {
+  const blockReason = String(json?.promptFeedback?.blockReason || '').toUpperCase();
+  if (blockReason && blockReason !== 'BLOCK_REASON_UNSPECIFIED' && blockReason !== 'OTHER') {
+    return true;
+  }
+  const finishReason = String(json?.candidates?.[0]?.finishReason || '').toUpperCase();
+  return GEMINI_SAFETY_FINISH_REASONS.has(finishReason);
+}
+
+export function detectOpenAiSafetyBlock(json: any): boolean {
+  const finish = String(json?.choices?.[0]?.finish_reason || '').toLowerCase();
+  return finish === 'content_filter' || finish === 'content-filter';
+}
+
+export function detectAnthropicSafetyBlock(json: any): boolean {
+  const stop = String(json?.stop_reason || json?.delta?.stop_reason || '').toLowerCase();
+  return stop === 'refusal';
+}
+
+export function isSafetyBlockHttpError(status: number, rawText: string): boolean {
+  if (status === 401 || status === 403 || status === 429 || status >= 500) return false;
+  let combined = rawText;
+  let codeText = '';
+  try {
+    const json = JSON.parse(rawText);
+    codeText = [json?.error?.code, json?.error?.type, json?.error?.status, json?.code]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase();
+    combined = [json?.error?.message, json?.message, codeText].filter(Boolean).join(' ');
+  } catch {
+    // keep rawText
+  }
+  const lower = combined.toLowerCase();
+  if (/content_policy_violation|content_filter|prohibited_content|responsibleaipolicyviolation/.test(codeText)) {
+    return true;
+  }
+  return (
+    status === 400 &&
+    /content_policy_violation|content_filter|prohibited_content|safety\s+(?:policy|filter|system)|blocked.*safety/i.test(
+      lower
+    )
+  );
+}
+
+export type RefusalMarkerName = 'BEDROCK_NOT_ALLOWED' | 'BEDROCK_NEEDS_SUPPORT' | 'BEDROCK_NO_CHANGE';
+export type RefusalMarkerKind = 'not_allowed' | 'needs_support' | 'no_change';
+
+const REASON_TO_KIND: Record<MarkerReason, RefusalMarkerKind> = {
+  not_allowed: 'not_allowed',
+  needs_support: 'needs_support',
+  not_a_request: 'no_change',
+};
+
+const KIND_TO_MARKER: Record<RefusalMarkerKind, RefusalMarkerName> = {
+  not_allowed: 'BEDROCK_NOT_ALLOWED',
+  needs_support: 'BEDROCK_NEEDS_SUPPORT',
+  no_change: 'BEDROCK_NO_CHANGE',
+};
+
+/** Same leading-wrapper and line-opening rules as contentRules.ts so streaming prefixes stay in step with findMarker. */
+const STREAM_BEFORE_MARKER = /^\s*(?:```[a-z]*(?:\s|$))?[\s`*_"'#>]*/i;
+const LINE_DECORATION = /^[^\p{L}]*/u;
+const LONGER_WORD = /^_*[\p{L}\p{N}]/u;
+const ABOUT_THE_WORD = /^[`*_"')\]]*\s+(?:is|are|was|were|means|stands|refers)(?![\p{L}\p{N}])/u;
+const UNDECIDED = /^[`*_"')\]]*\s*[a-z]*\\?$/;
+const UPDATED_PROMPT_OPEN_TAG = '<updated_prompt>';
+const UPDATED_PROMPT_CLOSE_TAG = '</updated_prompt>';
+
+function mapMarkerReason(
+  reason: MarkerReason | null,
+  allowedMarkers: readonly RefusalMarkerName[]
+): RefusalMarkerKind | null {
+  if (!reason) return null;
+  const kind = REASON_TO_KIND[reason];
+  return allowedMarkers.includes(KIND_TO_MARKER[kind]) ? kind : null;
+}
+
+export function matchRefusalMarker(
+  rawText: string,
+  allowedMarkers: readonly RefusalMarkerName[] = ['BEDROCK_NOT_ALLOWED', 'BEDROCK_NEEDS_SUPPORT', 'BEDROCK_NO_CHANGE'],
+  userText = ''
+): RefusalMarkerKind | null {
+  if (!rawText) return null;
+  const clean = rawText.replace(/^\uFEFF/, '');
+
+  const direct = mapMarkerReason(findMarker(clean, userText), allowedMarkers);
+  if (direct) return direct;
+
+  // Desktop BYOK refine (and wrapped replies) may place the marker inside <updated_prompt>/<summary> tags or JSON.
+  const candidates: string[] = [];
+  const promptTag = clean.match(/<updated_prompt>([\s\S]*?)<\/updated_prompt>/i);
+  const summaryTag = clean.match(/<summary>([\s\S]*?)<\/summary>/i);
+  if (promptTag?.[1]) candidates.push(promptTag[1]);
+  if (summaryTag?.[1]) candidates.push(summaryTag[1]);
+
+  if (candidates.length === 0) {
+    const trimmed = clean.trim();
+    if (trimmed.startsWith('{') || trimmed.includes('"updatedMarkdown"')) {
+      const extracted = extractRefineResult(clean, '', '');
+      if (extracted.updatedMarkdown) candidates.push(extracted.updatedMarkdown);
+      if (extracted.summary) candidates.push(extracted.summary);
+    }
+  }
+
+  for (const part of candidates) {
+    const trimmedPart = part.trim();
+    if (!trimmedPart) continue;
+    const reason = trimmedPart.includes('\n')
+      ? findLineMarker(trimmedPart, userText)
+      : findMarker(trimmedPart, userText);
+    const inside = mapMarkerReason(reason, allowedMarkers);
+    if (inside) return inside;
+  }
+
+  return null;
+}
+
+export function buildMarkerApiError(kind: RefusalMarkerKind): ApiError {
+  if (kind === 'not_allowed') {
+    return new ApiError(NOT_ALLOWED_MESSAGE, false, 'Bedrock Workspace', 422, {
+      code: 'IDEA_NOT_ALLOWED',
+      reason: 'not_allowed',
+    });
+  }
+  if (kind === 'needs_support') {
+    return new ApiError(NEEDS_SUPPORT_MESSAGE, false, 'Bedrock Workspace', 422, {
+      code: 'IDEA_NEEDS_SUPPORT',
+      reason: 'needs_support',
+    });
+  }
+  return new ApiError(INSTRUCTION_GATE_MESSAGE, false, 'Bedrock Workspace', 422, {
+    code: 'IDEA_NEEDS_DETAIL',
+    reason: 'no_change',
+  });
+}
+
+function unescaped(text: string): string {
+  return text.replace(/\\_/g, '_');
+}
+
+function plainUpper(text: string): string {
+  return unescaped(text).toUpperCase();
+}
+
+function openingMarker(line: string, names: readonly RefusalMarkerName[]) {
+  const rest = unescaped(line).replace(LINE_DECORATION, '');
+  const name = names.find((n) => rest.toUpperCase().startsWith(n));
+  return name ? { name, behind: rest.slice(name.length) } : null;
+}
+
+function lineMarker(line: string, names: readonly RefusalMarkerName[]): RefusalMarkerKind | null {
+  const found = openingMarker(line, names);
+  if (!found || LONGER_WORD.test(found.behind) || ABOUT_THE_WORD.test(found.behind)) {
+    return null;
+  }
+  if (found.name === 'BEDROCK_NOT_ALLOWED') return 'not_allowed';
+  if (found.name === 'BEDROCK_NEEDS_SUPPORT') return 'needs_support';
+  return 'no_change';
+}
+
+function couldBecomeMarker(line: string, names: readonly RefusalMarkerName[]): boolean {
+  const found = openingMarker(line, names);
+  if (found) return UNDECIDED.test(found.behind);
+  const rest = plainUpper(line).replace(LINE_DECORATION, '').replace(/\\$/, '');
+  return names.some((name) => name.startsWith(rest));
+}
+
+/**
+ * Buffers initial streaming chunks (or leading <updated_prompt> tag) and any line start that could become
+ * a Bedrock refusal marker recognized by matchRefusalMarker/findMarker. Once a line diverges, flushes immediately.
+ */
+export function createMarkerStreamGuard(
+  onToken: ((token: string) => void | Promise<void>) | undefined,
+  allowedMarkers: readonly RefusalMarkerName[] = ['BEDROCK_NOT_ALLOWED', 'BEDROCK_NEEDS_SUPPORT'],
+  userText = ''
+) {
+  const plainUser = plainUpper(userText);
+  const foreignAllowed = allowedMarkers.filter((name) => !plainUser.includes(name));
+  let buffer = '';
+  let started = false;
+  let lineStart = true;
+  let stoppedReason: RefusalMarkerKind | null = null;
+
+  const push = async (chunk: string) => {
+    if (!chunk || stoppedReason !== null) return;
+    buffer += chunk;
+
+    if (!started) {
+      const clean = buffer.replace(/^\uFEFF/, '');
+      const trimmed = clean.trimStart();
+      if (
+        trimmed.length > 0 &&
+        trimmed.length < UPDATED_PROMPT_OPEN_TAG.length &&
+        UPDATED_PROMPT_OPEN_TAG.startsWith(trimmed.toLowerCase())
+      ) {
+        return;
+      }
+      if (trimmed.toLowerCase().startsWith(UPDATED_PROMPT_OPEN_TAG)) {
+        const afterOpen = trimmed.slice(UPDATED_PROMPT_OPEN_TAG.length);
+        const closeIdx = afterOpen.toLowerCase().indexOf(UPDATED_PROMPT_CLOSE_TAG);
+        if (closeIdx < 0) {
+          return;
+        }
+        const matchedTag = matchRefusalMarker(trimmed, allowedMarkers, userText);
+        if (matchedTag) {
+          stoppedReason = matchedTag;
+          buffer = '';
+          return;
+        }
+        started = true;
+      } else {
+        const rest = clean.replace(STREAM_BEFORE_MARKER, '').toUpperCase();
+        if (
+          allowedMarkers.some((m) => m.startsWith(rest)) ||
+          mapMarkerReason(readMarker(clean), allowedMarkers) !== null
+        ) {
+          return;
+        }
+        started = true;
+      }
+    }
+
+    let out = '';
+    while (buffer) {
+      const end = buffer.indexOf('\n') + 1;
+      const line = end ? buffer.slice(0, end) : buffer;
+      if (lineStart) {
+        const waiting = !end && couldBecomeMarker(line, foreignAllowed);
+        const lineHit = !waiting ? lineMarker(line, foreignAllowed) : null;
+        if (lineHit) {
+          stoppedReason = lineHit;
+          buffer = '';
+          break;
+        }
+        if (waiting) break;
+      }
+      out += line;
+      buffer = buffer.slice(line.length);
+      lineStart = end > 0;
+    }
+
+    if (onToken && out) await onToken(out);
+  };
+
+  const finish = async (): Promise<RefusalMarkerKind | null> => {
+    if (stoppedReason !== null) {
+      buffer = '';
+      return stoppedReason;
+    }
+    if (buffer) {
+      const matched = matchRefusalMarker(buffer, allowedMarkers, userText);
+      if (matched) {
+        buffer = '';
+        return matched;
+      }
+      const out = buffer;
+      buffer = '';
+      if (onToken && out) await onToken(out);
+    }
+    return null;
+  };
+
+  return { push, finish };
+}
+
 export function parseApiErrorResponse(provider: string, status: number, rawText: string): ApiError {
+  if (isSafetyBlockHttpError(status, rawText)) {
+    return providerSafetyBlockError(provider);
+  }
+
   let message = rawText;
   let isKeyError = status === 401 || status === 403;
 
@@ -414,15 +852,19 @@ export async function callGemini(
               if (!trimmed || !trimmed.startsWith('data: ')) continue;
               const dataStr = trimmed.slice(6);
               if (dataStr === '[DONE]') continue;
+              let json: any;
               try {
-                const json = JSON.parse(dataStr);
-                const chunk = json.candidates?.[0]?.content?.parts?.[0]?.text || '';
-                if (chunk) {
-                  accumulated += chunk;
-                  if (pacedOnToken) await pacedOnToken(chunk);
-                }
+                json = JSON.parse(dataStr);
               } catch {
-                // ignore malformed line
+                continue;
+              }
+              if (detectGeminiSafetyBlock(json)) {
+                throw providerSafetyBlockError('Google Gemini');
+              }
+              const chunk = json.candidates?.[0]?.content?.parts?.[0]?.text || '';
+              if (chunk) {
+                accumulated += chunk;
+                if (pacedOnToken) await pacedOnToken(chunk);
               }
             }
           }
@@ -431,26 +873,31 @@ export async function callGemini(
             recordTokenUsage(totalTokens);
             return accumulated;
           }
+          throw new ApiError('Empty response from Google Gemini', false, 'Google Gemini', response.status);
         }
 
         const data = await response.json();
+        if (detectGeminiSafetyBlock(data)) {
+          throw providerSafetyBlockError('Google Gemini');
+        }
         const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
         if (text) {
           const totalTokens = Math.max(1, Math.round((prompt.length + text.length) / 4));
           recordTokenUsage(totalTokens);
           return text;
         }
+        throw new ApiError('Empty response from Google Gemini', false, 'Google Gemini', response.status);
       }
 
       const errText = await response.text();
       const parsedErr = parseApiErrorResponse('Google Gemini', response.status, errText);
-      if (parsedErr.isApiKeyError) {
+      if (parsedErr.isApiKeyError || isRefusalError(parsedErr)) {
         throw parsedErr;
       }
       lastError = parsedErr;
       console.warn(`[Gemini] Model ${model} failed (${response.status}), trying next fallback...`);
     } catch (err: any) {
-      if (err.isApiKeyError) throw err;
+      if (err.isApiKeyError || isRefusalError(err)) throw err;
       lastError = err;
     }
   }
@@ -532,15 +979,19 @@ export async function callGroq(
               if (!trimmed || !trimmed.startsWith('data: ')) continue;
               const dataStr = trimmed.slice(6);
               if (dataStr === '[DONE]') continue;
+              let json: any;
               try {
-                const json = JSON.parse(dataStr);
-                const chunk = json.choices?.[0]?.delta?.content || '';
-                if (chunk) {
-                  accumulated += chunk;
-                  if (pacedOnToken) await pacedOnToken(chunk);
-                }
+                json = JSON.parse(dataStr);
               } catch {
-                // ignore
+                continue;
+              }
+              if (detectOpenAiSafetyBlock(json)) {
+                throw providerSafetyBlockError('Groq');
+              }
+              const chunk = json.choices?.[0]?.delta?.content || '';
+              if (chunk) {
+                accumulated += chunk;
+                if (pacedOnToken) await pacedOnToken(chunk);
               }
             }
           }
@@ -549,26 +1000,31 @@ export async function callGroq(
             recordTokenUsage(totalTokens);
             return accumulated;
           }
+          throw new ApiError('Empty response from Groq', false, 'Groq', response.status);
         }
 
         const data = await response.json();
+        if (detectOpenAiSafetyBlock(data)) {
+          throw providerSafetyBlockError('Groq');
+        }
         const text = data.choices?.[0]?.message?.content;
         if (text) {
           const totalTokens = Math.max(1, Math.round((prompt.length + text.length) / 4));
           recordTokenUsage(totalTokens);
           return text;
         }
+        throw new ApiError('Empty response from Groq', false, 'Groq', response.status);
       }
 
       const errText = await response.text();
       const parsedErr = parseApiErrorResponse('Groq', response.status, errText);
-      if (parsedErr.isApiKeyError) {
+      if (parsedErr.isApiKeyError || isRefusalError(parsedErr)) {
         throw parsedErr;
       }
       lastError = parsedErr;
       console.warn(`[Groq] Model ${model} failed (${response.status}), trying next fallback...`);
     } catch (err: any) {
-      if (err.isApiKeyError) throw err;
+      if (err.isApiKeyError || isRefusalError(err)) throw err;
       lastError = err;
     }
   }
@@ -645,15 +1101,19 @@ export async function callOpenAi(
               if (!trimmed || !trimmed.startsWith('data: ')) continue;
               const dataStr = trimmed.slice(6);
               if (dataStr === '[DONE]') continue;
+              let json: any;
               try {
-                const json = JSON.parse(dataStr);
-                const chunk = json.choices?.[0]?.delta?.content || '';
-                if (chunk) {
-                  accumulated += chunk;
-                  if (pacedOnToken) await pacedOnToken(chunk);
-                }
+                json = JSON.parse(dataStr);
               } catch {
-                // ignore
+                continue;
+              }
+              if (detectOpenAiSafetyBlock(json)) {
+                throw providerSafetyBlockError('OpenAI');
+              }
+              const chunk = json.choices?.[0]?.delta?.content || '';
+              if (chunk) {
+                accumulated += chunk;
+                if (pacedOnToken) await pacedOnToken(chunk);
               }
             }
           }
@@ -662,23 +1122,28 @@ export async function callOpenAi(
             recordTokenUsage(totalTokens);
             return accumulated;
           }
+          throw new ApiError('Empty response from OpenAI', false, 'OpenAI', response.status);
         }
 
         const data = await response.json();
+        if (detectOpenAiSafetyBlock(data)) {
+          throw providerSafetyBlockError('OpenAI');
+        }
         const text = data.choices?.[0]?.message?.content;
         if (text) {
           const totalTokens = Math.max(1, Math.round((prompt.length + text.length) / 4));
           recordTokenUsage(totalTokens);
           return text;
         }
+        throw new ApiError('Empty response from OpenAI', false, 'OpenAI', response.status);
       }
 
       const errText = await response.text();
       const parsedErr = parseApiErrorResponse('OpenAI', response.status, errText);
-      if (parsedErr.isApiKeyError) throw parsedErr;
+      if (parsedErr.isApiKeyError || isRefusalError(parsedErr)) throw parsedErr;
       lastError = parsedErr;
     } catch (err: any) {
-      if (err.isApiKeyError) throw err;
+      if (err.isApiKeyError || isRefusalError(err)) throw err;
       lastError = err;
     }
   }
@@ -734,6 +1199,9 @@ export async function callOpenRouter(
   }
 
   const data = await response.json();
+  if (detectOpenAiSafetyBlock(data)) {
+    throw providerSafetyBlockError('OpenRouter');
+  }
   const text = data.choices?.[0]?.message?.content || '';
   if (text) {
     const totalTokens = Math.max(1, Math.round((prompt.length + text.length) / 4));
@@ -781,10 +1249,6 @@ function getFallbackQuestions(targetType: IdeaPayload['targetType'], ideaText = 
   return fallbackQuestionsFor(ideaText, profile) as Question[];
 }
 
-const IDEA_GATE_MESSAGE = 'Tell Bedrock what you want to make, and it will ask the right questions.';
-const INSTRUCTION_GATE_MESSAGE =
-  'Tell Bedrock what to change in the prompt, for example "make it shorter" or "add a section about testing".';
-
 const IDEA_GATE_EXAMPLES: Record<UseCaseProfileId, [string, string, string]> = {
   coding_agent: [
     'A booking site for my hair salon',
@@ -824,24 +1288,47 @@ const IDEA_GATE_EXAMPLES: Record<UseCaseProfileId, [string, string, string]> = {
 };
 
 function buildLocalNeedsDetail(
-  reason: InputGateReason | 'not_a_request',
+  reason: InputGateReason | Exclude<QuestionIntent, 'request'> | 'no_change',
   targetType: TargetTypeOption
 ): NeedsDetailResult {
   const key = roleKey(targetType);
+  if (reason === 'not_allowed') {
+    return {
+      status: 'needs_detail',
+      reason: 'not_allowed',
+      message: NOT_ALLOWED_MESSAGE,
+      examples: [],
+      canOverride: false,
+    };
+  }
+  if (reason === 'needs_support') {
+    return {
+      status: 'needs_detail',
+      reason: 'needs_support',
+      message: NEEDS_SUPPORT_MESSAGE,
+      examples: [],
+      canOverride: false,
+    };
+  }
+  const message =
+    reason === 'off_topic'
+      ? OFF_TOPIC_MESSAGE
+      : reason === 'no_change'
+        ? INSTRUCTION_GATE_MESSAGE
+        : IDEA_GATE_MESSAGE;
   return {
     status: 'needs_detail',
     reason,
-    message: IDEA_GATE_MESSAGE,
+    message,
     examples: IDEA_GATE_EXAMPLES[key] || IDEA_GATE_EXAMPLES.coding_agent,
-    // Only the model's opinion can be overruled; the fixed gate catches text that is certainly not an idea.
-    canOverride: reason === 'not_a_request',
+    // Only the model's opinion on off-topic/small-talk text can be overruled; the fixed gate and safety/support refusals cannot.
+    canOverride: reason === 'not_a_request' || reason === 'off_topic',
   };
 }
 
-function needsDetailApiError(message = IDEA_GATE_MESSAGE): ApiError {
-  const err = new ApiError(message, false, 'Bedrock Cloud', 422);
-  (err as any).code = 'IDEA_NEEDS_DETAIL';
-  return err;
+function needsDetailApiError(message = IDEA_GATE_MESSAGE, reason = 'not_a_request'): ApiError {
+  const code = refusalCodeFromReason(reason);
+  return new ApiError(message, false, 'Bedrock Cloud', 422, { code, reason });
 }
 
 export async function getAuthHeaders(): Promise<Record<string, string>> {
@@ -906,7 +1393,7 @@ export function serverUnavailableError(): ApiError {
   return err;
 }
 
-/** Converts a JSON server failure payload (HTTP error or SSE error event) into an ApiError preserving message/code. */
+/** Converts a JSON server failure payload (HTTP error or SSE error event) into an ApiError preserving message/code/reason. */
 export function buildServerErrorFromPayload(
   body: Record<string, any> | null | undefined,
   status = 500,
@@ -923,14 +1410,19 @@ export function buildServerErrorFromPayload(
         `Bedrock is briefly unavailable. Please try again in ${seconds} seconds.`,
         false,
         'Bedrock Cloud',
-        503
+        503,
+        { code: 'RATE_LIMITER_UNAVAILABLE' }
       );
-      (err as any).code = 'RATE_LIMITER_UNAVAILABLE';
       (err as any).retryAfterSeconds = seconds;
       return err;
     }
     return serverBusyError(seconds);
   }
+
+  const rawReason = typeof body?.reason === 'string' && body.reason.trim() ? body.reason.trim() : undefined;
+  const isRefusal = status === 422 || (code !== undefined && REFUSAL_CODES.has(code));
+  const effectiveStatus = isRefusal ? 422 : status;
+  const reason = rawReason || (isRefusal ? reasonFromRefusalCode(code) : undefined);
 
   const rawMessage =
     typeof body?.message === 'string' && body.message.trim()
@@ -940,12 +1432,14 @@ export function buildServerErrorFromPayload(
         : '';
 
   const fallbackMessage =
-    status === 401
+    effectiveStatus === 401
       ? 'Please sign in to run prompts on Bedrock.'
       : "Bedrock couldn't complete that request right now. Please try again in a moment.";
 
-  const err = new ApiError(rawMessage || fallbackMessage, false, 'Bedrock Cloud', status);
-  (err as any).code = code || (status >= 500 ? 'SERVER_ERROR' : 'REQUEST_FAILED');
+  const err = new ApiError(rawMessage || fallbackMessage, false, 'Bedrock Cloud', effectiveStatus, {
+    code: code || (effectiveStatus >= 500 ? 'SERVER_ERROR' : 'REQUEST_FAILED'),
+    ...(reason ? { reason } : {}),
+  });
   if (retrySeconds !== undefined) (err as any).retryAfterSeconds = retrySeconds;
   return err;
 }
@@ -1011,11 +1505,13 @@ export const generateQuestions = async (
             typeof data.suggestedProfile === 'string' && data.suggestedProfile.trim()
               ? data.suggestedProfile.trim()
               : undefined;
+          const understanding = readUnderstanding(data.understanding);
           return {
             status: 'questions',
             clarity,
             questions: normalized,
             ...(suggestedProfile ? { suggestedProfile } : {}),
+            ...(understanding ? { understanding } : {}),
           };
         }
       } else if (Array.isArray(data)) {
@@ -1032,19 +1528,18 @@ export const generateQuestions = async (
     } else if (response.status === 429) {
       throw await quotaApiError(response);
     } else if (response.status === 422) {
-      const err = await readStructuredServerError(response);
-      if ((err as any)?.code === 'IDEA_NEEDS_DETAIL' || err?.statusCode === 422) {
-        throw err;
-      }
+      throw await readStructuredServerError(response);
     } else if (response.status === 503) {
       serverBusyErrorResult = await readStructuredServerError(response);
+    } else {
+      const err = await readStructuredServerError(response);
+      if (isRefusalError(err)) throw err;
     }
   } catch (backendErr: any) {
     if (
       backendErr?.code === 'FREE_TIER_QUOTA_EXCEEDED' ||
       backendErr?.statusCode === 429 ||
-      backendErr?.code === 'IDEA_NEEDS_DETAIL' ||
-      backendErr?.statusCode === 422
+      isRefusalError(backendErr)
     ) {
       throw backendErr;
     }
@@ -1069,6 +1564,7 @@ export const generateQuestions = async (
       const profile = getUseCaseProfile(payload.targetType);
       const systemPrompt = [
         profile.questionPrompt,
+        UNDERSTANDING_RULE,
         options?.force === true ? FORCED_REQUEST_RULE : '',
       ]
         .filter(Boolean)
@@ -1087,8 +1583,11 @@ export const generateQuestions = async (
         });
 
         const reply = parseQuestionReply(raw);
-        if (reply.intent === 'not_a_request' && options?.force !== true) {
-          return buildLocalNeedsDetail('not_a_request', payload.targetType);
+        if (reply.intent === 'not_allowed' || reply.intent === 'needs_support') {
+          return buildLocalNeedsDetail(reply.intent, payload.targetType);
+        }
+        if ((reply.intent === 'not_a_request' || reply.intent === 'off_topic') && options?.force !== true) {
+          return buildLocalNeedsDetail(reply.intent, payload.targetType);
         }
 
         const QUESTION_COUNT: Record<QuestionReply['clarity'], { min: number; max: number }> = {
@@ -1121,10 +1620,15 @@ export const generateQuestions = async (
           clarity,
           questions,
           ...(suggestedProfile ? { suggestedProfile } : {}),
+          ...(reply.understanding ? { understanding: reply.understanding } : {}),
         };
       } catch (err: any) {
-        if (err.isApiKeyError) {
+        if (err?.isApiKeyError) {
           throw err;
+        }
+        if (isRefusalError(err)) {
+          const refusedReason = (err?.reason || reasonFromRefusalCode(err?.code)) as Exclude<QuestionIntent, 'request'>;
+          return buildLocalNeedsDetail(refusedReason, payload.targetType);
         }
         console.warn('[Bedrock] Direct question generation parse error, falling back to neutral/domain questions:', err);
         return {
@@ -1153,12 +1657,42 @@ export const generateQuestions = async (
   };
 };
 
-export const synthesizePrompt = async (
+const VALID_QUALITY_STATUSES = new Set<QualityStatus>(['passed', 'improved', 'needs_attention']);
+
+function parseQualityReport(raw: unknown): QualityReport | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.status !== 'string' || !VALID_QUALITY_STATUSES.has(r.status as QualityStatus)) return undefined;
+  const issues: QualityIssue[] = Array.isArray(r.issues)
+    ? r.issues
+        .filter((i): i is Record<string, unknown> => Boolean(i && typeof i === 'object' && typeof (i as any).check === 'string'))
+        .map((i) => ({
+          check: i.check as QualityCheck,
+          ...(typeof i.section === 'string' && i.section.trim() ? { section: i.section.trim() } : {}),
+          ...(typeof i.questionId === 'string' && i.questionId.trim() ? { questionId: i.questionId.trim() } : {}),
+        }))
+    : [];
+  return { status: r.status as QualityStatus, issues };
+}
+
+function parseAssumptionsList(raw: unknown): Assumption[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  return raw
+    .filter((a): a is Record<string, unknown> => Boolean(a && typeof a === 'object' && typeof (a as any).text === 'string'))
+    .map((a, idx) => ({
+      id: typeof a.id === 'string' && a.id.trim() ? a.id.trim() : `a${idx + 1}`,
+      text: String(a.text).trim().slice(0, 300),
+    }))
+    .filter((a) => a.text.length > 0);
+}
+
+export const synthesizePromptWithMeta = async (
   idea: IdeaPayload,
   answers: Answer[],
   questions: Question[],
-  onToken?: (token: string) => void
-): Promise<string> => {
+  options?: SynthesizeOptions
+): Promise<SynthesisResult> => {
+  const onToken = options?.onToken;
   const keys = getActiveApiKeys();
   const hasClientKey = Boolean(
     keys.geminiKey || keys.groqKey || keys.openAiKey || keys.openRouterKey || keys.huggingFaceKey
@@ -1176,24 +1710,39 @@ export const synthesizePrompt = async (
       .map((a) => a.questionId),
   ];
 
+  const understoodText = options?.understanding
+    ? [options.understanding.goal, options.understanding.audience, options.understanding.result]
+        .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+        .join('\n')
+    : '';
+  const understoodBlock = options?.understanding
+    ? [
+        options.understanding.goal ? `- Goal: ${options.understanding.goal}` : '',
+        options.understanding.audience ? `- Audience: ${options.understanding.audience}` : '',
+        options.understanding.result ? `- Result: ${options.understanding.result}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n')
+    : '';
+
   const givenLines = givenAnswers
     .map((a) => `- ${questions.find((q) => q.id === a.questionId)?.questionText || a.questionId}: ${textOf(a)}`)
     .join('\n');
   const openLines = openQuestions.map((q) => `- ${q}`).join('\n');
   const answersText =
+    (understoodBlock ? `\n\nConfirmed Understanding:\n${understoodBlock}` : '') +
     (givenLines ? `\n\nUser Answers to Clarifications:\n${givenLines}` : '') +
     (openLines ? `\n\nQuestions The User Left Open (decide these and list each under Assumptions):\n${openLines}` : '');
 
   const profile = getUseCaseProfile(idea.targetType);
-  const selectedFormatDirective = getMasterRolePrompt(idea.targetType || profile.id);
-  const systemPrompt = [
-    buildSynthesisSystemPrompt(idea.targetType),
-    selectedFormatDirective,
-    FINAL_INTEGRITY_CHECK,
-  ]
-    .filter(Boolean)
-    .join('\n\n---\n\n');
-
+  const requestedDepth = options?.depth ? readDepth(options.depth) : 'auto';
+  const chosenDepth = chooseDepth(
+    idea.ideaText,
+    answers.map((a) => ({ value: a.value, options: questions.find((q) => q.id === a.questionId)?.options })),
+    understoodText,
+    requestedDepth
+  );
+  const systemPrompt = buildDocumentPrompt(idea.targetType, chosenDepth);
   const userPrompt = `Concept: ${idea.ideaText}${answersText}`;
 
   let serverError: ApiError | null = null;
@@ -1209,11 +1758,14 @@ export const synthesizePrompt = async (
         ...authHeaders,
         ...(isStreaming ? { Accept: 'text/event-stream' } : {}),
       },
+      signal: options?.signal,
       body: JSON.stringify({
         idea: { ...idea, rawText: rawTextValue },
         answers,
         questions,
         stream: isStreaming,
+        ...(options?.depth ? { depth: options.depth } : {}),
+        ...(options?.understanding ? { understanding: options.understanding } : {}),
       }),
     });
 
@@ -1223,7 +1775,7 @@ export const synthesizePrompt = async (
         const reader = response.body.getReader();
         const decoder = new TextDecoder();
         let accumulated = '';
-        let finalPromptText = '';
+        let finalEvent: Record<string, any> | null = null;
         let streamFailure: ApiError | null = null;
         let buffer = '';
 
@@ -1245,60 +1797,101 @@ export const synthesizePrompt = async (
             } catch {
               continue; // ignore parse errors on incomplete chunks
             }
-            if (json.token) {
+            if (json.token && onToken) {
               accumulated += json.token;
               onToken(json.token);
             }
-            if (json.done && typeof json.promptText === 'string' && json.promptText.trim()) {
-              finalPromptText = json.promptText;
-              if (json.truncated) {
-                console.warn('[Bedrock Validation] Server indicated streamed response was truncated');
-              }
-              if (json.validation) {
-                console.warn('[Bedrock Validation] Server validation summary:', json.validation);
-              }
+            if (json.phase === 'checking') {
+              options?.onPhase?.('checking');
+            }
+            if (json.done) {
+              finalEvent = json;
             }
             if (json.error || (json.code && !json.done)) {
               streamFailure = buildServerErrorFromPayload(json, json.retryAfterSeconds ? 503 : 500);
+              if (isRefusalError(streamFailure)) {
+                accumulated = '';
+                options?.onStreamReset?.();
+              }
             }
           }
         }
+        const finalPromptText =
+          finalEvent && typeof finalEvent.promptText === 'string' && finalEvent.promptText.trim()
+            ? finalEvent.promptText
+            : '';
         const resultText = finalPromptText || accumulated;
         if (resultText && !streamFailure) {
-          const sVal = validateSynthesisOutput(resultText, idea.targetType, idea.ideaText);
-          if (!sVal.isValid) {
-            console.warn(`[Bedrock Validation] Server streaming output validation issues:`, sVal.issues.map((i: ValidationIssue) => i.message));
-          }
-          return sanitizePromptOutput(resultText);
+          const cleanText = sanitizePromptOutput(resultText);
+          const quality = finalEvent ? parseQualityReport(finalEvent.quality) : undefined;
+          const assumptions = finalEvent ? parseAssumptionsList(finalEvent.assumptions) : undefined;
+          const depth =
+            finalEvent && typeof finalEvent.depth === 'string' && (DEPTHS as readonly string[]).includes(finalEvent.depth)
+              ? (finalEvent.depth as Depth)
+              : undefined;
+          return {
+            promptText: cleanText,
+            ...(finalEvent && typeof finalEvent.generationId === 'string' ? { generationId: finalEvent.generationId } : {}),
+            ...(finalEvent && typeof finalEvent.promptVersion === 'string' ? { promptVersion: finalEvent.promptVersion } : {}),
+            ...(depth ? { depth } : {}),
+            ...(quality ? { quality } : {}),
+            ...(assumptions !== undefined ? { assumptions } : {}),
+            ...(finalEvent?.truncated === true ? { truncated: true } : {}),
+            ...(finalEvent && typeof finalEvent.message === 'string' ? { message: finalEvent.message } : {}),
+            ...(finalEvent && Array.isArray(finalEvent.missingSections) ? { missingSections: finalEvent.missingSections.map(String) } : {}),
+            ...(finalEvent && Array.isArray(finalEvent.flaggedTerms) ? { flaggedTerms: finalEvent.flaggedTerms.map(String) } : {}),
+            ...(finalEvent && typeof finalEvent.modelTarget === 'string' ? { modelTarget: finalEvent.modelTarget } : {}),
+          };
         }
         if (streamFailure) {
+          accumulated = '';
+          options?.onStreamReset?.();
+          if (isRefusalError(streamFailure)) {
+            throw streamFailure;
+          }
           serverError = streamFailure;
         }
       } else {
         const data = await response.json();
         const text = data.promptText || data.content || '';
         if (text) {
-          const sVal = validateSynthesisOutput(text, idea.targetType, idea.ideaText);
-          if (!sVal.isValid) {
-            console.warn(`[Bedrock Validation] Server response validation issues:`, sVal.issues.map((i: ValidationIssue) => i.message));
-          }
-          return sanitizePromptOutput(text);
+          const cleanText = sanitizePromptOutput(text);
+          const quality = parseQualityReport(data.quality);
+          const assumptions = parseAssumptionsList(data.assumptions);
+          const depth =
+            typeof data.depth === 'string' && (DEPTHS as readonly string[]).includes(data.depth)
+              ? (data.depth as Depth)
+              : undefined;
+          const profileMeta = data.useCaseProfile && typeof data.useCaseProfile === 'object' ? data.useCaseProfile : undefined;
+          return {
+            promptText: cleanText,
+            ...(typeof data.generationId === 'string' ? { generationId: data.generationId } : {}),
+            ...(typeof data.promptVersion === 'string' ? { promptVersion: data.promptVersion } : {}),
+            ...(depth ? { depth } : {}),
+            ...(quality ? { quality } : {}),
+            ...(assumptions !== undefined ? { assumptions } : {}),
+            ...(data.truncated === true ? { truncated: true } : {}),
+            ...(typeof data.message === 'string' ? { message: data.message } : {}),
+            ...(Array.isArray(profileMeta?.missingSections) ? { missingSections: profileMeta.missingSections.map(String) } : {}),
+            ...(Array.isArray(profileMeta?.flaggedTerms) ? { flaggedTerms: profileMeta.flaggedTerms.map(String) } : {}),
+            ...(typeof data.modelTarget === 'string' ? { modelTarget: data.modelTarget } : {}),
+          };
         }
       }
     } else if (response.status === 429) {
       throw await quotaApiError(response);
     } else {
       serverError = await readStructuredServerError(response);
-      if (response.status === 422 || (serverError as any)?.code === 'IDEA_NEEDS_DETAIL') {
+      if (response.status === 422 || isRefusalError(serverError)) {
         throw serverError;
       }
     }
   } catch (err: any) {
     if (
+      err?.name === 'AbortError' ||
       err?.code === 'FREE_TIER_QUOTA_EXCEEDED' ||
       err?.statusCode === 429 ||
-      err?.code === 'IDEA_NEEDS_DETAIL' ||
-      err?.statusCode === 422
+      isRefusalError(err)
     ) {
       throw err;
     }
@@ -1312,22 +1905,102 @@ export const synthesizePrompt = async (
   if (isDesktopApp()) {
     const localGate = checkIdeaInput(idea.ideaText);
     if (!localGate.ok) {
-      throw needsDetailApiError(IDEA_GATE_MESSAGE);
+      throw needsDetailApiError(IDEA_GATE_MESSAGE, localGate.reason);
     }
     if (hasClientKey) {
+      const userContext = [
+        idea.ideaText,
+        understoodText,
+        ...answers.map((a) => textOf(a)),
+        ...questions.map((q) => q.questionText),
+      ]
+        .filter(Boolean)
+        .join('\n');
+      const streamGuard = createMarkerStreamGuard(
+        onToken,
+        ['BEDROCK_NOT_ALLOWED', 'BEDROCK_NEEDS_SUPPORT'],
+        userContext
+      );
       const raw = await callClientAi(userPrompt, systemPrompt, {
         temperature: profile.temperature,
-        onToken,
+        onToken: onToken ? (token) => streamGuard.push(token) : undefined,
         purpose: 'synthesize',
         targetType: idea.targetType,
         userIdea: idea.ideaText,
-        validateAndRetry: true,
+        validateAndRetry: false,
       });
-      const sVal = validateSynthesisOutput(raw, idea.targetType, idea.ideaText);
-      if (!sVal.isValid) {
-        console.warn(`[Bedrock Validation] Client output post-retry validation warnings for ${idea.targetType}:`, sVal.issues.map((i: ValidationIssue) => i.message));
+      const markerAfterStream = await streamGuard.finish();
+      const matchedMarker =
+        markerAfterStream ||
+        matchRefusalMarker(raw, ['BEDROCK_NOT_ALLOWED', 'BEDROCK_NEEDS_SUPPORT'], userContext);
+      if (matchedMarker) {
+        options?.onStreamReset?.();
+        throw buildMarkerApiError(matchedMarker);
       }
-      return sanitizePromptOutput(raw);
+
+      const initialDoc = sanitizePromptOutput(raw);
+      const localFaults = checkDocument(initialDoc, {
+        idea: idea.ideaText,
+        understanding: understoodText,
+        questions,
+        answers,
+        targetType: idea.targetType,
+      });
+
+      // D6: on desktop BYOK, ask the user before spending one more paid AI call to improve a section.
+      let finalDoc = initialDoc;
+      let status: QualityStatus = localFaults.length === 0 ? 'passed' : 'needs_attention';
+      let remainingFaults = localFaults;
+
+      if (localFaults.length > 0 && options?.confirmRepair) {
+        const wantsRepair = await options.confirmRepair({
+          section: localFaults[0].section,
+          issueCount: localFaults.length,
+        });
+        if (wantsRepair) {
+          options.onPhase?.('checking');
+          const improved = await improveDocument({
+            document: initialDoc,
+            truncated: false,
+            idea: idea.ideaText,
+            request: userPrompt,
+            targetType: idea.targetType,
+            deadlineAt: Date.now() + 45_000,
+            findFaults: (doc) =>
+              checkDocument(doc, {
+                idea: idea.ideaText,
+                understanding: understoodText,
+                questions,
+                answers,
+                targetType: idea.targetType,
+              }),
+            callAi: async (repairUser, repairSystem) => {
+              const text = await callClientAi(repairUser, repairSystem, {
+                temperature: Math.min(0.2, profile.temperature),
+                purpose: 'synthesize',
+                targetType: idea.targetType,
+                userIdea: idea.ideaText,
+                validateAndRetry: false,
+              });
+              return { text, model: 'desktop-byok' };
+            },
+          });
+          finalDoc = improved.document;
+          remainingFaults = improved.faults;
+          status = qualityStatus(improved);
+        }
+      }
+
+      return {
+        promptText: finalDoc,
+        promptVersion: PROMPT_VERSION,
+        depth: chosenDepth,
+        quality: {
+          status,
+          issues: publicIssues(remainingFaults),
+        },
+        assumptions: readAssumptions(finalDoc),
+      };
     }
 
     if (serverError) throw serverError;
@@ -1343,23 +2016,92 @@ export const synthesizePrompt = async (
   throw serverUnavailableError();
 };
 
-export const refinePrompt = async (
+export const synthesizePrompt = async (
+  idea: IdeaPayload,
+  answers: Answer[],
+  questions: Question[],
+  onToken?: (token: string) => void
+): Promise<string> => {
+  const res = await synthesizePromptWithMeta(idea, answers, questions, onToken ? { onToken } : undefined);
+  return res.promptText;
+};
+
+export const refinePromptWithMeta = async (
   currentPrompt: string,
   followUp: string,
-  conversationHistory?: Array<{ role: string; content: string }>
-): Promise<{ updatedMarkdown: string; summary: string }> => {
+  conversationHistory?: Array<{ role: string; content: string }>,
+  options?: RefineOptions
+): Promise<RefineResult> => {
   const isDesktop = isDesktopApp();
   const keys = getActiveApiKeys();
   const hasClientKey = Boolean(
     keys.geminiKey || keys.groqKey || keys.openAiKey || keys.openRouterKey || keys.huggingFaceKey
   );
+  const requestedSection = options?.section?.trim() || undefined;
+  const targetType = options?.targetType || undefined;
 
-  // Client BYOK refinement: Strictly Desktop App only
-  if (isDesktop && hasClientKey) {
-    if (!checkIdeaInput(followUp).ok) {
-      throw needsDetailApiError(INSTRUCTION_GATE_MESSAGE);
+  let serverError: ApiError | null = null;
+
+  // 1. Try secure backend refine first (on desktop too, so a 422 refusal never falls through to a client provider)
+  try {
+    const authHeaders = await getAuthHeaders();
+    const response = await fetch('/api/ai/refine', {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({
+        currentPrompt,
+        instruction: followUp,
+        conversationHistory,
+        ...(requestedSection ? { section: requestedSection } : {}),
+        ...(targetType ? { targetType } : {}),
+      }),
+    });
+
+    if (response.ok) {
+      const data = await response.json();
+      if (data.updatedMarkdown) {
+        const extracted = extractRefineResult(data.updatedMarkdown, currentPrompt, followUp);
+        const cleanDoc = sanitizeRenderedPrompt(extracted.updatedMarkdown);
+        const diffSections = Array.isArray(data.changedSections)
+          ? data.changedSections.map(String)
+          : changedSections(currentPrompt, cleanDoc);
+        return {
+          updatedMarkdown: cleanDoc,
+          summary: data.summary || extracted.summary,
+          changedSections: diffSections,
+          ...(typeof data.modelTarget === 'string' ? { modelTarget: data.modelTarget } : {}),
+        };
+      }
+    } else if (response.status === 429) {
+      throw await quotaApiError(response);
+    } else {
+      serverError = await readStructuredServerError(response);
+      if (response.status === 422 || isRefusalError(serverError)) {
+        throw serverError;
+      }
     }
-    const systemPrompt = buildRefineSystemPrompt(inferRoleFromDocument(currentPrompt));
+  } catch (err: any) {
+    if (
+      err?.code === 'FREE_TIER_QUOTA_EXCEEDED' ||
+      err?.statusCode === 429 ||
+      isRefusalError(err)
+    ) {
+      throw err;
+    }
+    console.warn('[Bedrock] Server refine not available, falling back:', err);
+  }
+
+  if (serverError) throw serverError;
+
+  // 2. Client BYOK refinement fallback when server is unreachable: Strictly Desktop App only
+  if (isDesktop && hasClientKey) {
+    const localGate = checkIdeaInput(followUp);
+    if (!localGate.ok) {
+      throw needsDetailApiError(INSTRUCTION_GATE_MESSAGE, localGate.reason);
+    }
+    const section = requestedSection ? findNamedSection(currentPrompt, requestedSection) : null;
+    const baseSystem = buildRefineSystemPrompt(targetType || inferRoleFromDocument(currentPrompt));
+    const systemPrompt = section ? `${baseSystem}\n\n${REFINE_SECTION_RULE}` : baseSystem;
 
     const recentHistoryText = conversationHistory && conversationHistory.length > 0
       ? `\n\nRecent Refinement History:\n` +
@@ -1369,75 +2111,65 @@ export const refinePrompt = async (
           .join('\n')
       : '';
 
-    const userPrompt = `Current Prompt Document:\n${currentPrompt}${recentHistoryText}\n\nLatest User Feedback / Refinement Request:\n${followUp}`;
+    const userPrompt = `Current Prompt Document:\n${currentPrompt}${section ? `\n\nSECTION TO CHANGE:\n${section.heading}` : ''}${recentHistoryText}\n\nLatest User Feedback / Refinement Request:\n${followUp}`;
 
-    try {
-      const raw = await callClientAi(userPrompt, systemPrompt, { temperature: 0.4, purpose: 'refine' });
-      const extracted = extractRefineResult(raw, currentPrompt, followUp);
-      if (extracted.updatedMarkdown) {
+    const refineUserContext = `${currentPrompt}\n${followUp}`;
+    const runClientRefine = async (temperature: number): Promise<RefineResult | null> => {
+      const raw = await callClientAi(userPrompt, systemPrompt, {
+        temperature,
+        purpose: 'refine',
+        userIdea: refineUserContext,
+      });
+      const marker = matchRefusalMarker(
+        raw,
+        ['BEDROCK_NOT_ALLOWED', 'BEDROCK_NEEDS_SUPPORT', 'BEDROCK_NO_CHANGE'],
+        refineUserContext
+      );
+      if (marker) {
+        throw buildMarkerApiError(marker);
+      }
+      const extracted = extractRefineResult(raw, section ? '' : currentPrompt, followUp);
+      if (!extracted.updatedMarkdown) return null;
+
+      if (section) {
+        const whole = findSection(extracted.updatedMarkdown, section.heading);
+        const answer = whole ? extracted.updatedMarkdown.slice(whole.start, whole.end) : extracted.updatedMarkdown;
+        const written = readSectionAnswer(answer, section.heading);
+        const replaced = written && written !== 'ok' ? replaceSection(currentPrompt, section.heading, written) : null;
+        if (!replaced) {
+          throw new ApiError('The section could not be changed this time. Your document is unchanged. Please try again.', false, 'Bedrock Workspace', 503);
+        }
+        const cleanDoc = sanitizeRenderedPrompt(replaced);
         return {
-          updatedMarkdown: sanitizeRenderedPrompt(extracted.updatedMarkdown),
+          updatedMarkdown: cleanDoc,
           summary: extracted.summary,
+          changedSections: changedSections(currentPrompt, cleanDoc),
         };
       }
+
+      const cleanDoc = sanitizeRenderedPrompt(extracted.updatedMarkdown);
+      return {
+        updatedMarkdown: cleanDoc,
+        summary: extracted.summary,
+        changedSections: changedSections(currentPrompt, cleanDoc),
+      };
+    };
+
+    try {
+      const first = await runClientRefine(0.4);
+      if (first) return first;
     } catch (err: any) {
-      if (err.isApiKeyError) throw err;
+      if (err?.isApiKeyError || isRefusalError(err)) throw err;
       console.warn('[Bedrock] Direct refinement error, attempting retry...', err);
       try {
-        const raw = await callClientAi(userPrompt, systemPrompt, { temperature: 0.3, purpose: 'refine' });
-        const extracted = extractRefineResult(raw, currentPrompt, followUp);
-        return {
-          updatedMarkdown: sanitizeRenderedPrompt(extracted.updatedMarkdown),
-          summary: extracted.summary,
-        };
+        const retry = await runClientRefine(0.3);
+        if (retry) return retry;
       } catch (retryErr: any) {
-        if (retryErr.isApiKeyError) throw retryErr;
+        if (retryErr?.isApiKeyError || isRefusalError(retryErr)) throw retryErr;
         console.warn('[Bedrock] Client AI refinement failed:', retryErr);
       }
     }
   }
-
-  let serverError: ApiError | null = null;
-
-  // 1. Try secure backend refine first
-  try {
-    const authHeaders = await getAuthHeaders();
-    const response = await fetch('/api/ai/refine', {
-      method: 'POST',
-      headers: authHeaders,
-      body: JSON.stringify({ currentPrompt, instruction: followUp, conversationHistory }),
-    });
-
-    if (response.ok) {
-      const data = await response.json();
-      if (data.updatedMarkdown) {
-        const extracted = extractRefineResult(data.updatedMarkdown, currentPrompt, followUp);
-        return {
-          updatedMarkdown: sanitizeRenderedPrompt(extracted.updatedMarkdown),
-          summary: data.summary || extracted.summary,
-        };
-      }
-    } else if (response.status === 429) {
-      throw await quotaApiError(response);
-    } else {
-      serverError = await readStructuredServerError(response);
-      if (response.status === 422 || (serverError as any)?.code === 'IDEA_NEEDS_DETAIL') {
-        throw serverError;
-      }
-    }
-  } catch (err: any) {
-    if (
-      err?.code === 'FREE_TIER_QUOTA_EXCEEDED' ||
-      err?.statusCode === 429 ||
-      err?.code === 'IDEA_NEEDS_DETAIL' ||
-      err?.statusCode === 422
-    ) {
-      throw err;
-    }
-    console.warn('[Bedrock] Server refine not available, falling back:', err);
-  }
-
-  if (serverError) throw serverError;
 
   if (isDesktop) {
     throw new ApiError(
@@ -1449,6 +2181,39 @@ export const refinePrompt = async (
   }
 
   throw serverUnavailableError();
+};
+
+export const refinePrompt = async (
+  currentPrompt: string,
+  followUp: string,
+  conversationHistory?: Array<{ role: string; content: string }>
+): Promise<{ updatedMarkdown: string; summary: string }> => {
+  const res = await refinePromptWithMeta(currentPrompt, followUp, conversationHistory);
+  return { updatedMarkdown: res.updatedMarkdown, summary: res.summary };
+};
+
+export const rateGeneration = async (
+  generationId: string,
+  rating: 'up' | 'down',
+  reasons: RatingReason[] = []
+): Promise<RatingResponse> => {
+  const authHeaders = await getAuthHeaders();
+  const response = await fetch('/api/prompts?action=rate', {
+    method: 'POST',
+    headers: authHeaders,
+    body: JSON.stringify({
+      generationId,
+      rating,
+      reasons: rating === 'down' ? reasons.slice(0, 3) : [],
+    }),
+  });
+  if (response.ok) {
+    return { ok: true };
+  }
+  if (response.status === 404 || response.status === 503) {
+    return { unavailable: true };
+  }
+  throw await readStructuredServerError(response);
 };
 
 export interface ArenaBenchmarkMetrics {
@@ -1480,13 +2245,15 @@ export const testPromptWithMetrics = async (
   modelId: string,
   systemPrompt: string,
   userPrompt: string,
-  onToken?: (token: string) => void
+  onToken?: (token: string) => void,
+  compareSide?: 'A' | 'B'
 ): Promise<{ text: string; metrics: ArenaBenchmarkMetrics }> => {
   const startTime = typeof performance !== 'undefined' ? performance.now() : Date.now();
   let firstTokenTime: number | null = null;
 
   const text = await callLLM(userPrompt, modelId, 'test', {
     systemPrompt,
+    compareSide,
     onToken: (token: string) => {
       if (firstTokenTime === null) {
         firstTokenTime = typeof performance !== 'undefined' ? performance.now() : Date.now();

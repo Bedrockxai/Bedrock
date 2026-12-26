@@ -91,7 +91,7 @@ describe('text that is certainly not an idea', () => {
   it('questions, old client: 422 with a code', async () => {
     const r = await askOld('hii');
     expect(r.statusCode).toBe(422);
-    expect(r.body).toEqual({ error: 'Tell Bedrock what you want to make, and it will ask the right questions.', code: 'IDEA_NEEDS_DETAIL' });
+    expect(r.body).toEqual({ error: 'Tell Bedrock what you want to make, and it will ask the right questions.', code: 'IDEA_NEEDS_DETAIL', reason: 'greeting' });
     nothingSpent();
   });
 

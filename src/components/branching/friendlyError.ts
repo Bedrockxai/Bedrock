@@ -7,6 +7,8 @@ export interface FriendlyError {
   message: string;
   /** What to do about it ("How to fix"). */
   fix: string;
+  /** Presentation tone: crash alert vs calm refusal/support notice. */
+  variant?: 'error' | 'refusal' | 'support';
 }
 
 const MAX_MESSAGE_CHARS = 220;
@@ -18,17 +20,53 @@ function tidy(raw: string): string {
   return cleaned.length > MAX_MESSAGE_CHARS ? `${cleaned.slice(0, MAX_MESSAGE_CHARS - 1)}…` : cleaned;
 }
 
+function isSupportRefusal(text: string): boolean {
+  const lower = text.toLowerCase();
+  return lower.includes('14416') || lower.includes('findahelpline.com') || lower.includes("you're not alone");
+}
+
+function isContentRefusal(text: string, code?: string): boolean {
+  if (code === 'CONTENT_REFUSED' || code === 'IDEA_NOT_ALLOWED' || code === 'IDEA_NEEDS_SUPPORT' || code === 'IDEA_NEEDS_DETAIL' || code === 'CONTENT_NOT_ALLOWED') {
+    return true;
+  }
+  const lower = text.toLowerCase();
+  return (
+    lower.includes("bedrock can't help with") ||
+    lower.includes('bedrock cannot create prompts') ||
+    lower.includes('blocked by safety filters') ||
+    lower.includes('content_filter')
+  );
+}
+
 /**
  * Turns the raw text a failed node left behind into a message and a "How to fix" line.
  * Only the display changes: nothing here touches how a node runs.
  */
-export function explainNodeError(raw: string | undefined, nodeType?: string): FriendlyError {
+export function explainNodeError(raw: string | undefined, nodeType?: string, code?: string): FriendlyError {
   const text = (raw || '').trim();
   const lower = text.toLowerCase();
   const generic = getCatalogEntry(nodeType)?.howToFix || 'Check the node settings and run it again.';
 
   if (!text) {
-    return { title: 'This step did not finish', message: 'It stopped without saying why.', fix: generic };
+    return { title: 'This step did not finish', message: 'It stopped without saying why.', fix: generic, variant: 'error' };
+  }
+
+  if (code === 'IDEA_NEEDS_SUPPORT' || isSupportRefusal(text)) {
+    return {
+      title: "You're not alone",
+      message: text,
+      fix: 'Call 14416 or visit findahelpline.com to talk to someone who can help.',
+      variant: 'support',
+    };
+  }
+
+  if (isContentRefusal(text, code)) {
+    return {
+      title: "Bedrock can't run this step",
+      message: tidy(text),
+      fix: 'Edit the step text to ask for something safe and specific, then run it again.',
+      variant: 'refusal',
+    };
   }
 
   if (/chose not to allow custom code|not run because/.test(lower)) {

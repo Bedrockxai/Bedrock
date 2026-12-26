@@ -9,11 +9,14 @@ import { EncryptedText } from '../components/ui/encrypted-text';
 import { Button as StatefulButton } from '../components/ui/stateful-button';
 import {
   generateQuestions,
-  synthesizePrompt,
+  synthesizePromptWithMeta,
   getActiveApiKeys,
   normalizeQuestions,
   resolveSuggestedTarget,
   GENERATOR_TARGET_OPTIONS,
+  IDEA_GATE_MESSAGE,
+  isRefusalError,
+  reasonFromRefusalCode,
 } from '../lib/api';
 import { isQuotaCode, quotaTitle } from '../lib/quotaErrors';
 import type {
@@ -22,6 +25,8 @@ import type {
   IdeaPayload,
   NeedsDetailResult,
   TargetTypeOption,
+  Understanding,
+  DepthChoice,
 } from '../lib/api';
 import { usePromptQuota } from '../lib/usePromptQuota';
 import { openApiKeyModal } from '../lib/apiKeyEvents';
@@ -29,9 +34,12 @@ import { cn } from '../lib/utils';
 import { Input } from '../components/ui/Input';
 import { Label } from '../components/ui/Label';
 import { PageTransition } from '../components/layout/PageTransition';
-import { KeyRound, PanelLeftOpen, ArrowRight, ArrowLeftRight, MessageSquare } from 'lucide-react';
+import { KeyRound, PanelLeftOpen, ArrowRight, ArrowLeftRight } from 'lucide-react';
 import { isDesktopApp } from '../lib/platform';
 import { GeneratorHistorySidebar } from '../components/generator/GeneratorHistorySidebar';
+import { NeedsDetailNotice } from '../components/generator/NeedsDetailNotice';
+import { UnderstandingCard } from '../components/generator/UnderstandingCard';
+import { LengthPicker, readStoredDepth, writeStoredDepth } from '../components/generator/LengthPicker';
 import { addPromptToHistory, syncHistoryFromDb, type HistoryPromptItem } from '../lib/generatorHistory';
 import { recordExecutionTrace } from '../lib/telemetry';
 import { getActiveModelSettings } from '../lib/appSettings';
@@ -40,6 +48,7 @@ export default function Wizard() {
   const navigate = useNavigate();
   const location = useLocation();
   const questionsRef = useRef<HTMLDivElement>(null);
+  const needsDetailRef = useRef<HTMLDivElement>(null);
   const [step, setStep] = useState<1 | 2>(1);
   const [idea, setIdea] = useState('');
   const [targetType, setTargetType] = useState<IdeaPayload['targetType']>('coding_agent');
@@ -47,14 +56,19 @@ export default function Wizard() {
   
   const [questions, setQuestions] = useState<Question[]>([]);
   const [answers, setAnswers] = useState<Record<string, string | string[]>>({});
+  const [understanding, setUnderstanding] = useState<Understanding | null>(null);
+  const [understandingDirty, setUnderstandingDirty] = useState(false);
+  const [depth, setDepth] = useState<DepthChoice>(() => readStoredDepth());
   const [isSynthesizing, setIsSynthesizing] = useState(false);
+  const [synthesisPhase, setSynthesisPhase] = useState<'writing' | 'checking'>('writing');
+  const synthAbortRef = useRef<AbortController | null>(null);
   const [needsDetail, setNeedsDetail] = useState<NeedsDetailResult | null>(null);
   const [suggestedSwitch, setSuggestedSwitch] = useState<{
     targetType: TargetTypeOption;
     label: string;
     currentLabel: string;
     pendingAutoSynthesize: boolean;
-    historyId: string;
+    historyId?: string | null;
   } | null>(null);
   const { recordPromptUsage } = usePromptQuota();
   const activeIdeaRef = useRef<string>('');
@@ -108,12 +122,25 @@ export default function Wizard() {
     }
   };
 
+  const handleDepthChange = (nextDepth: DepthChoice) => {
+    setDepth(nextDepth);
+    writeStoredDepth(nextDepth);
+  };
+
+  useEffect(() => {
+    return () => {
+      synthAbortRef.current?.abort();
+    };
+  }, []);
+
   const handleNewPrompt = () => {
     setActivePromptId(null);
     activeIdeaRef.current = '';
     setIdea('');
     setQuestions([]);
     setAnswers({});
+    setUnderstanding(null);
+    setUnderstandingDirty(false);
     setStep(1);
     setNeedsDetail(null);
     setSuggestedSwitch(null);
@@ -124,6 +151,8 @@ export default function Wizard() {
     setIdea(nextIdea);
     setNeedsDetail(null);
     setSuggestedSwitch(null);
+    setUnderstanding(null);
+    setUnderstandingDirty(false);
     if (questions.length > 0) setQuestions([]);
     if (Object.keys(answers).length > 0) setAnswers({});
     if (step !== 1) setStep(1);
@@ -133,6 +162,8 @@ export default function Wizard() {
     setTargetType(nextTargetType);
     setNeedsDetail(null);
     setSuggestedSwitch(null);
+    setUnderstanding(null);
+    setUnderstandingDirty(false);
     if (questions.length > 0) setQuestions([]);
     if (Object.keys(answers).length > 0) setAnswers({});
     if (step !== 1) setStep(1);
@@ -243,8 +274,15 @@ export default function Wizard() {
       if (result.status === 'needs_detail') {
         setQuestions([]);
         setAnswers({});
+        setUnderstanding(null);
+        setUnderstandingDirty(false);
         setStep(1);
         setNeedsDetail(result);
+        if (typeof window !== 'undefined') {
+          window.requestAnimationFrame(() => {
+            needsDetailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          });
+        }
         return;
       }
 
@@ -253,21 +291,32 @@ export default function Wizard() {
       }
 
       const trimmedIdea = currentIdea.trim();
-      const reuseExistingId = activeIdeaRef.current === trimmedIdea ? activePromptId : null;
-      const createdItem = addPromptToHistory({
-        id: reuseExistingId || undefined,
-        title: currentIdea.length > 36 ? currentIdea.slice(0, 36) + '...' : currentIdea,
-        ideaText: currentIdea,
-        targetType: currentTargetType,
-        isPinned: false,
-      });
-      const promptId = createdItem.id;
-      activeIdeaRef.current = trimmedIdea;
-      setActivePromptId(promptId);
-
       const normalizedQuestions = normalizeQuestions(result.questions);
       setAnswers({});
       setQuestions(normalizedQuestions);
+      setUnderstanding(result.understanding || null);
+      setUnderstandingDirty(false);
+
+      const resolvedSuggestion = resolveSuggestedTarget(result.suggestedProfile);
+      const canSuggestSwitch = Boolean(resolvedSuggestion && resolvedSuggestion.targetType !== currentTargetType);
+      const currentLabel =
+        GENERATOR_TARGET_OPTIONS.find((opt) => opt.id === currentTargetType)?.label || String(currentTargetType);
+      const isDirectAutoSynthesize = result.clarity === 'clear' && normalizedQuestions.length === 0;
+
+      // Defer history entry when auto-synthesizing a clear idea so a 422 refusal on synthesis never saves to history.
+      let promptId: string | null = activeIdeaRef.current === trimmedIdea ? activePromptId : null;
+      if (!isDirectAutoSynthesize) {
+        const createdItem = addPromptToHistory({
+          id: promptId || undefined,
+          title: currentIdea.length > 36 ? currentIdea.slice(0, 36) + '...' : currentIdea,
+          ideaText: currentIdea,
+          targetType: currentTargetType,
+          isPinned: false,
+        });
+        promptId = createdItem.id;
+        activeIdeaRef.current = trimmedIdea;
+        setActivePromptId(promptId);
+      }
 
       // Record real execution trace in Neon DB
       recordExecutionTrace({
@@ -278,12 +327,7 @@ export default function Wizard() {
         status: 'OK',
       });
 
-      const resolvedSuggestion = resolveSuggestedTarget(result.suggestedProfile);
-      const canSuggestSwitch = Boolean(resolvedSuggestion && resolvedSuggestion.targetType !== currentTargetType);
-      const currentLabel =
-        GENERATOR_TARGET_OPTIONS.find((opt) => opt.id === currentTargetType)?.label || String(currentTargetType);
-
-      if (result.clarity === 'clear' && normalizedQuestions.length === 0) {
+      if (isDirectAutoSynthesize) {
         if (canSuggestSwitch && resolvedSuggestion) {
           setStep(1);
           setSuggestedSwitch({
@@ -322,17 +366,24 @@ export default function Wizard() {
     } catch (err: any) {
       console.error('Question generation failed:', err);
 
-      if (err?.code === 'IDEA_NEEDS_DETAIL' || err?.statusCode === 422) {
+      if (isRefusalError(err)) {
         setQuestions([]);
         setAnswers({});
         setStep(1);
         setNeedsDetail({
           status: 'needs_detail',
-          reason: 'not_a_request',
-          message: err?.message || 'Tell Bedrock what you want to make, and it will ask the right questions.',
+          reason: typeof err?.reason === 'string' && err.reason.trim()
+            ? err.reason.trim()
+            : reasonFromRefusalCode(err?.code),
+          message: err?.message || IDEA_GATE_MESSAGE,
           examples: [],
           canOverride: false,
         });
+        if (typeof window !== 'undefined') {
+          window.requestAnimationFrame(() => {
+            needsDetailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          });
+        }
         return;
       }
 
@@ -402,14 +453,36 @@ export default function Wizard() {
     historyId?: string | null;
   }) => {
     setErrorBanner(null);
+    setNeedsDetail(null);
+    setSynthesisPhase('writing');
     setIsSynthesizing(true);
+    synthAbortRef.current?.abort();
+    const abortController = new AbortController();
+    synthAbortRef.current = abortController;
     const synthStartTime = Date.now();
     try {
-      const promptText = await synthesizePrompt(
+      const result = await synthesizePromptWithMeta(
         { ideaText: params.ideaText, targetType: params.targetType },
         params.answerList,
-        params.questionList
+        params.questionList,
+        {
+          depth,
+          ...(understandingDirty && understanding ? { understanding } : {}),
+          // Request SSE streaming so server phase events ("checking") and late stream refusals work cleanly.
+          onToken: () => {},
+          onPhase: (phase) => {
+            if (phase === 'checking') setSynthesisPhase('checking');
+          },
+          confirmRepair: isDesktopApp()
+            ? async ({ section }) =>
+                window.confirm(
+                  `One section (${section.replace(/^#+\s*/, '')}) can be improved. Use one more AI call?`
+                )
+            : undefined,
+          signal: abortController.signal,
+        }
       );
+      const promptText = result.promptText;
       const latency = Date.now() - synthStartTime;
       const updatedItem = addPromptToHistory({
         id: params.historyId || undefined,
@@ -439,21 +512,46 @@ export default function Wizard() {
           idea: params.ideaText,
           historyId: updatedItem.id,
           targetType: params.targetType,
+          generationId: result.generationId,
+          promptVersion: result.promptVersion,
+          depth: result.depth,
+          quality: result.quality,
+          assumptions: result.assumptions,
+          truncated: result.truncated,
+          questions: params.questionList,
         },
       });
     } catch (err: any) {
+      if (err?.name === 'AbortError') return;
       console.error('Prompt synthesis failed:', err);
       const currentDefaultModel = getActiveModelSettings().defaultModel || 'gemini-3.5-flash-lite';
-      const isNeedsDetailErr = err?.code === 'IDEA_NEEDS_DETAIL' || err?.statusCode === 422;
-      if (!isNeedsDetailErr) {
-        recordExecutionTrace({
-          node: 'SYNTHESIS_PIPELINE',
-          model: currentDefaultModel,
-          tokens: 0,
-          latency: Date.now() - synthStartTime,
-          status: 'ERR',
+      if (isRefusalError(err)) {
+        const refusedReason =
+          typeof err?.reason === 'string' && err.reason.trim()
+            ? err.reason.trim()
+            : reasonFromRefusalCode(err?.code);
+        setNeedsDetail({
+          status: 'needs_detail',
+          reason: refusedReason,
+          message: err?.message || IDEA_GATE_MESSAGE,
+          examples: [],
+          canOverride: false,
         });
+        if (typeof window !== 'undefined') {
+          window.requestAnimationFrame(() => {
+            needsDetailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          });
+        }
+        return;
       }
+
+      recordExecutionTrace({
+        node: 'SYNTHESIS_PIPELINE',
+        model: currentDefaultModel,
+        tokens: 0,
+        latency: Date.now() - synthStartTime,
+        status: 'ERR',
+      });
 
       // The server says exactly which limit was hit and what to do about it, so its message is shown as written
       const isQuotaError = isQuotaCode(err?.code) || err?.statusCode === 429;
@@ -485,7 +583,7 @@ export default function Wizard() {
         const isBusy = err?.code === 'AI_BUSY' || err?.code === 'AI_ALL_PROVIDERS_FAILED' || err?.statusCode === 503;
         setErrorBanner({
           type: 'general',
-          title: isNeedsDetailErr ? 'More Detail Needed' : isBusy ? 'AI Providers Busy' : (err?.title || 'Synthesis Failed'),
+          title: isBusy ? 'AI Providers Busy' : (err?.title || 'Synthesis Failed'),
           message: err?.message || 'Bedrock could not complete that request right now. Please try again in a moment.',
         });
       }
@@ -532,26 +630,6 @@ export default function Wizard() {
                 className="fixed inset-0 bg-black/60 backdrop-blur-sm z-20 md:hidden"
               />
             )}
-
-            {/* Floating Expand Trigger when minimized */}
-            <AnimatePresence>
-              {isSidebarCollapsed && (
-                <motion.button
-                  key="floating-history-btn"
-                  initial={{ opacity: 0, x: -16, scale: 0.95 }}
-                  animate={{ opacity: 1, x: 0, scale: 1 }}
-                  exit={{ opacity: 0, x: -16, scale: 0.95 }}
-                  transition={{ duration: 0.2, ease: "easeOut" }}
-                  type="button"
-                  onClick={toggleSidebar}
-                  className="fixed z-30 flex items-center gap-2 px-3 py-1.5 rounded-xl bg-sf-0c0d10/95 border border-white/10 text-neutral-300 hover:text-white hover:border-white/20 shadow-xl backdrop-blur-xl transition-colors cursor-pointer group top-22 left-4"
-                  title="Show previous prompts"
-                >
-                  <PanelLeftOpen className="w-4 h-4 text-copper-400 group-hover:scale-110 transition-transform" />
-                  <span className="text-xs font-mono">History</span>
-                </motion.button>
-              )}
-            </AnimatePresence>
           </>
         )}
 
@@ -562,6 +640,29 @@ export default function Wizard() {
             ? "h-full min-h-full flex flex-col flex-1 py-6" 
             : cn("py-6 lg:py-10 min-h-[calc(100vh-80px)]", !isSidebarCollapsed && "md:pl-80")
         )}>
+        {/* Keep the History trigger in flow above the title on phones so it never covers headings or step badges */}
+        {!isDesktop && (
+          <AnimatePresence>
+            {isSidebarCollapsed && (
+              <div className="mb-4 md:mb-0 flex justify-start">
+                <motion.button
+                  key="floating-history-btn"
+                  initial={{ opacity: 0, x: -16, scale: 0.95 }}
+                  animate={{ opacity: 1, x: 0, scale: 1 }}
+                  exit={{ opacity: 0, x: -16, scale: 0.95 }}
+                  transition={{ duration: 0.2, ease: "easeOut" }}
+                  type="button"
+                  onClick={toggleSidebar}
+                  className="relative md:fixed z-30 flex items-center gap-2 px-3 py-1.5 rounded-xl bg-sf-0c0d10/95 border border-white/10 text-neutral-300 hover:text-white hover:border-white/20 shadow-xl backdrop-blur-xl transition-colors cursor-pointer group md:top-22 md:left-4"
+                  title="Show previous prompts"
+                >
+                  <PanelLeftOpen className="w-4 h-4 text-copper-400 group-hover:scale-110 transition-transform" />
+                  <span className="text-xs font-mono">History</span>
+                </motion.button>
+              </div>
+            )}
+          </AnimatePresence>
+        )}
         <div className={cn(
           "w-full flex flex-col gap-12 transition-all duration-500",
           isDesktop && questions.length === 0 ? "my-auto" : ""
@@ -604,63 +705,21 @@ export default function Wizard() {
                 />
               </BorderBeam>
 
-              {/* Calm Neutral Refusal Panel ("needs_detail") */}
-              <div aria-live="polite" aria-atomic="true">
-                <AnimatePresence>
-                  {needsDetail && (
-                    <motion.div
-                      initial={{ opacity: 0, y: -8, scale: 0.98 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: -8, scale: 0.98 }}
-                      transition={{ duration: 0.22 }}
-                      className="mt-5"
-                      role="status"
-                    >
-                      <div className="rounded-2xl p-4 sm:p-5 border border-white/15 bg-sf-0c0e14/90 backdrop-blur-xl shadow-xl">
-                        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-                          <div className="flex items-start gap-3.5 min-w-0">
-                            <div className="w-10 h-10 rounded-xl border border-white/15 bg-white/[0.06] text-zinc-200 flex items-center justify-center shrink-0 mt-0.5">
-                              <MessageSquare className="w-5 h-5" aria-hidden="true" />
-                            </div>
-                            <div className="min-w-0">
-                              <p className="text-sm text-zinc-100 leading-relaxed font-sans">
-                                {needsDetail.message}
-                              </p>
-                              {needsDetail.examples.length > 0 && (
-                                <div className="mt-3 flex flex-wrap gap-2">
-                                  {needsDetail.examples.map((example) => (
-                                    <button
-                                      key={example}
-                                      type="button"
-                                      onClick={() => {
-                                        setIdea(example);
-                                        setNeedsDetail(null);
-                                      }}
-                                      className="px-3 py-1.5 rounded-xl text-xs font-mono text-zinc-200 bg-white/[0.05] hover:bg-white/[0.12] border border-white/15 hover:border-white/30 transition-colors cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-copper-400"
-                                    >
-                                      {example}
-                                    </button>
-                                  ))}
-                                </div>
-                              )}
-                            </div>
-                          </div>
+              <div className="mt-3 flex justify-end">
+                <LengthPicker value={depth} onChange={handleDepthChange} disabled={isGenerating || isSynthesizing} />
+              </div>
 
-                          {needsDetail.canOverride && (
-                            <button
-                              type="button"
-                              disabled={isGenerating}
-                              onClick={() => handleGenerateQuestions({ force: true })}
-                              className="px-4 py-2 rounded-xl text-xs font-medium text-zinc-200 hover:text-white bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 transition-colors cursor-pointer self-end sm:self-start shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-copper-400 disabled:opacity-50"
-                            >
-                              Continue anyway
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
+              {/* Calm Neutral / Specific Refusal Panel ("needs_detail") */}
+              <div ref={needsDetailRef} className="scroll-mt-28" aria-live="polite" aria-atomic="true">
+                <NeedsDetailNotice
+                  needsDetail={needsDetail}
+                  isGenerating={isGenerating}
+                  onSelectExample={(example) => {
+                    setIdea(example);
+                    setNeedsDetail(null);
+                  }}
+                  onContinueAnyway={() => handleGenerateQuestions({ force: true })}
+                />
               </div>
 
               {/* Suggested Target Type Switch Banner */}
@@ -841,7 +900,20 @@ export default function Wizard() {
                       </p>
                     </div>
                     
-                    <form onSubmit={handleSynthesize} className="space-y-12 relative z-10">
+                    {understanding && (
+                      <div className="relative z-10">
+                        <UnderstandingCard
+                          understanding={understanding}
+                          dirty={understandingDirty}
+                          onChange={(next) => {
+                            setUnderstanding(next);
+                            setUnderstandingDirty(true);
+                          }}
+                        />
+                      </div>
+                    )}
+
+                    <form onSubmit={handleSynthesize} className="space-y-12 relative z-10 ph-no-capture">
                       {questions.map((q, idx) => {
                         const qId = q.id || `q${idx + 1}`;
                         const qText = q.questionText || (q as any).question || (q as any).text || (q as any).title || `Clarifying Question ${idx + 1}`;
@@ -879,7 +951,10 @@ export default function Wizard() {
                                   aria-label={qText}
                                   value={answers[qId] as string || ''}
                                   maxLength={1000}
-                                  onChange={(e) => setAnswers(prev => ({ ...prev, [qId]: e.target.value }))}
+                                  onChange={(e) => {
+                                    setAnswers(prev => ({ ...prev, [qId]: e.target.value }));
+                                    if (needsDetail) setNeedsDetail(null);
+                                  }}
                                   placeholder="Optional — leave blank to skip..."
                                   className="bg-[#111111] border-white/10 text-white placeholder:text-gray-500 hover:border-white/20 focus-visible:bg-white/5 focus-visible:border-copper-500/50"
                                 />
@@ -890,7 +965,10 @@ export default function Wizard() {
                                     aria-label={qText}
                                     className="flex h-12 w-full appearance-none rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-base text-white transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-copper-500/50 hover:border-white/20"
                                     value={answers[qId] as string || ''}
-                                    onChange={(e) => setAnswers(prev => ({ ...prev, [qId]: e.target.value }))}
+                                    onChange={(e) => {
+                                    setAnswers(prev => ({ ...prev, [qId]: e.target.value }));
+                                    if (needsDetail) setNeedsDetail(null);
+                                  }}
                                   >
                                     <option value="" className="bg-sf-1a1a1a text-gray-400">Skip (let Bedrock decide)</option>
                                     {qOptions.map(opt => (
@@ -916,6 +994,7 @@ export default function Wizard() {
                                             ? current.filter(c => c !== opt)
                                             : [...current, opt];
                                           setAnswers(prev => ({ ...prev, [qId]: next }));
+                                          if (needsDetail) setNeedsDetail(null);
                                         }}
                                         className={cn(
                                           "px-5 py-3 text-sm rounded-xl border transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-copper-500 font-medium",
@@ -935,7 +1014,8 @@ export default function Wizard() {
                         );
                       })}
 
-                      <div className="pt-8 border-t border-white/5 flex justify-end pl-12">
+                      <div className="pt-8 border-t border-white/5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 sm:pl-12">
+                        <LengthPicker value={depth} onChange={handleDepthChange} disabled={isSynthesizing} />
                         <StatefulButton
                           type="submit"
                           disabled={isSynthesizing}
@@ -975,7 +1055,13 @@ export default function Wizard() {
                   <div className="w-12 h-12 border-2 border-copper-500/30 border-t-copper-400 rounded-full animate-spin drop-shadow-[0_0_15px_rgba(200,168,107,0.5)]"></div>
                   <div className="mt-6 text-white font-display font-medium text-2xl sm:text-3xl tracking-tight drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)]">
                     <EncryptedText
-                      text={isGenerating ? 'Generating Follow-Up Questions' : 'Synthesizing Build-Ready Prompt'}
+                      text={
+                        isGenerating
+                          ? 'Generating Follow-Up Questions'
+                          : synthesisPhase === 'checking'
+                            ? 'Checking your prompt…'
+                            : 'Synthesizing Build-Ready Prompt'
+                      }
                       encryptedClassName="text-neutral-500"
                       revealedClassName="text-white"
                       revealDelayMs={35}
@@ -983,7 +1069,13 @@ export default function Wizard() {
                   </div>
                   <div className="mt-2.5 font-mono text-xs sm:text-sm uppercase tracking-widest drop-shadow-[0_1px_6px_rgba(0,0,0,0.9)]">
                     <EncryptedText
-                      text={isGenerating ? 'ANALYZING PROMPT REQUIREMENTS...' : 'ASSEMBLING FINALIZED PROMPT...'}
+                      text={
+                        isGenerating
+                          ? 'ANALYZING PROMPT REQUIREMENTS...'
+                          : synthesisPhase === 'checking'
+                            ? 'CHECKING YOUR ANSWERS...'
+                            : 'ASSEMBLING FINALIZED PROMPT...'
+                      }
                       encryptedClassName="text-copper-700/60"
                       revealedClassName="text-copper-400"
                       revealDelayMs={45}

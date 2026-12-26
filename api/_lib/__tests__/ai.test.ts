@@ -1037,6 +1037,78 @@ describe('honest endings and model names', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  describe('a safety filter', () => {
+    const bothKeys = { groq: 'safety-groq', openrouter: 'safety-or' };
+    const gemBlocked = (blockReason: string) => ({ promptFeedback: { blockReason } });
+    const json = (body: unknown, status = 200) => ({ ok: status < 400, status, headers: { get: () => null }, json: async () => body, text: async () => JSON.stringify(body) });
+    const flagged = (metadata: object) => ({ error: { code: 403, message: 'flagged', metadata } });
+    const logged = () => JSON.stringify([vi.mocked(console.warn).mock.calls, vi.mocked(console.error).mock.calls]);
+
+    it.each([
+      ['Groq content_filter', { groq: 'safety-g1', openrouter: 'safety-o1' }, () => chatBody('', 'content_filter')],
+      ['Gemini blocks the question', { gemini: 'safety-m1', openrouter: 'safety-o2' }, () => json(gemBlocked('PROHIBITED_CONTENT'))],
+      ['Gemini blocks the answer', { gemini: 'safety-m2', openrouter: 'safety-o3' }, () => geminiBody('half', 'SAFETY')],
+    ])('%s: one other provider decides, and no provider is marked as faulty', async (_name, keys, blocked) => {
+      useKeys(keys);
+      fetchMock.mockResolvedValueOnce(blocked()).mockResolvedValueOnce(chatBody('a fine answer', 'stop'));
+      expect(await executeAiCompletion('p', 's')).toMatchObject({ text: 'a fine answer' });
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(fetchMock.mock.calls[1][0]).toContain('openrouter.ai');
+      expect(recordProviderFailure).not.toHaveBeenCalled();
+    });
+
+    it('two providers: AI_CONTENT_BLOCKED, no third one is asked, nothing goes to telemetry', async () => {
+      useKeys({ groq: 'safety-g4', gemini: 'safety-m4', openrouter: 'safety-o4' });
+      fetchMock.mockImplementation(async (url: string) => (url.includes('googleapis') ? json(gemBlocked('SAFETY')) : chatBody('', 'content_filter')));
+      for (const onToken of [undefined, () => {}]) {
+        fetchMock.mockClear();
+        if (onToken) fetchMock.mockImplementation(async (url: string) => rawStream([url.includes('googleapis') ? event(gemBlocked('SAFETY')) : chat('', 'content_filter')]));
+        await expect(executeAiCompletion('p', 's', 'user_1', onToken)).rejects.toMatchObject({ code: 'AI_CONTENT_BLOCKED' });
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+      }
+      expect(recordProviderFailure).not.toHaveBeenCalled();
+      expect(recordLangfuseGeneration).not.toHaveBeenCalled();
+    });
+
+    it('OpenRouter: flagged text is no refused key, and the flagged part is not logged', async () => {
+      useKeys({ openrouter: 'safety-o5' });
+      for (const body of [flagged({ reasons: ['violence'], flagged_input: 'my zebra text' }), flagged({ error_type: 'content_policy_violation', raw: 'my zebra text' })]) {
+        for (const status of [403, 200]) {
+          fetchMock.mockReset().mockResolvedValue(json(body, status));
+          await expect(executeAiCompletion('p', 's')).rejects.toMatchObject({ code: 'AI_ALL_PROVIDERS_FAILED' });
+          expect(fetchMock).toHaveBeenCalledTimes(1);
+        }
+      }
+      expect(logged()).not.toContain('zebra');
+      expect(recordProviderFailure).not.toHaveBeenCalled();
+      // The same key still works for the next person
+      fetchMock.mockReset().mockResolvedValue(chatBody('hello', 'stop'));
+      expect(await executeAiCompletion('p', 's')).toMatchObject({ text: 'hello' });
+    });
+
+    it('OpenRouter: a 403 without a flag is still a refused key', async () => {
+      useKeys({ openrouter: 'safety-o6' });
+      fetchMock.mockResolvedValue(json({ error: { code: 403, message: 'budget spent' } }, 403));
+      await expect(executeAiCompletion('p', 's')).rejects.toMatchObject({ code: 'AI_ALL_PROVIDERS_FAILED' });
+      expect(vi.mocked(recordProviderFailure).mock.calls[0][2]).toMatchObject({ siblings: true });
+    });
+
+    it('while text is already streaming: the shown part stays, marked as stopped, and nobody else starts again', async () => {
+      useKeys(bothKeys);
+      fetchMock.mockResolvedValueOnce(rawStream([chat('shown part'), chat('', 'content_filter')]));
+      const { shown, outcome } = await run();
+      expect(shown).toBe('shown part');
+      expect(outcome).toMatchObject({ text: 'shown part', truncated: true, stopReason: 'filtered' });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['RECITATION', 'LANGUAGE', 'OTHER', 'SPII'])('%s is not a safety block', async (reason) => {
+      useKeys({ gemini: 'safety-m7', openrouter: 'safety-o7' });
+      fetchMock.mockImplementation(async (url: string) => (url.includes('googleapis') ? geminiBody('', reason) : chatBody('', 'content_filter')));
+      await expect(executeAiCompletion('p', 's')).rejects.toMatchObject({ code: 'AI_ALL_PROVIDERS_FAILED' });
+    });
+  });
+
   it('refine gets a message that fits the reason', () => {
     expect(truncatedOutputError('filtered')).toMatchObject({ code: 'AI_OUTPUT_TRUNCATED' });
     expect(truncatedOutputError('filtered').message).not.toBe(truncatedOutputError().message);

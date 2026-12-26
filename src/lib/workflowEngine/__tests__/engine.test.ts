@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import {
   runWorkflow, validateGraph, planRun, evaluateRule, evaluateGroup, evaluateLegacy, applyArrayOp, toList, getPath,
   applyLegacyTemplate, applyExtendedTemplate, detectKind, parseEvaluation, LEGACY_SKIP_TEXT, UPSTREAM_FAILED_SKIP_TEXT,
+  makeError, toEngineError,
   type EngineDeps, type WorkflowEdge, type WorkflowGraph, type WorkflowNode, type WorkflowNodeData, type SafeRegexResult,
 } from '../index';
 
@@ -577,5 +578,35 @@ describe('planRun and validateGraph', () => {
     withNotes.nodes.push(n('note', { noteText: 'a' }, 'note1'), n('note', { noteText: 'b' }, 'note2'));
     expect(over(withNotes, { tier: 'free' })).toBeUndefined();
     expect(over(chain(40), { tier: 'free', limits: { maxNodes: Infinity } })).toBeUndefined();
+  });
+
+  it('maps 422 refusal and safety errors to CONTENT_REFUSED without crashing or misreporting', async () => {
+    const refusalErr = Object.assign(new Error("Bedrock can't help with this request."), {
+      code: 'IDEA_NOT_ALLOWED',
+      statusCode: 422,
+    });
+    expect(toEngineError(refusalErr, 'AI_FAILED')).toMatchObject({
+      code: 'CONTENT_REFUSED',
+      detail: "Bedrock can't help with this request.",
+    });
+
+    const node = n('prompt', { modelId: 'm', description: 'test' }, 'p1');
+    const errRes = makeError(node, 'CONTENT_REFUSED', { startedAt: '2026-12-22T00:00:00Z', startMs: 0, aiCalls: 1 }, "Bedrock can't help with this request.");
+    expect(errRes.error?.code).toBe('CONTENT_REFUSED');
+    expect(errRes.text).toBe("Bedrock can't help with this request.");
+
+    const out = await runWorkflow(
+      { nodes: [node, n('output', {}, 'o1')], edges: [e('p1', 'o1')] },
+      {
+        deps: deps({
+          callAI: async () => {
+            throw refusalErr;
+          },
+        }),
+        tier: 'pro',
+      }
+    );
+    expect(out.results.p1.error?.code).toBe('CONTENT_REFUSED');
+    expect(out.results.p1.text).toBe("Bedrock can't help with this request.");
   });
 });

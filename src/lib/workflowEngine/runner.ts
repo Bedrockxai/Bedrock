@@ -436,7 +436,7 @@ export async function runWorkflow(graph: WorkflowGraph, opts: RunOptions): Promi
       emit({ type: 'node-done', nodeId: id, result });
     } catch (err) {
       const e = toEngineError(err, 'AI_FAILED');
-      const result = makeError(node, e.code, timing, e.code === 'AI_FAILED' || e.code === 'CODE_FAILED' || e.code === 'PATH_NOT_FOUND' || e.code === 'UNKNOWN_NODE' ? e.detail : undefined);
+      const result = makeError(node, e.code, timing, e.code === 'AI_FAILED' || e.code === 'CODE_FAILED' || e.code === 'PATH_NOT_FOUND' || e.code === 'UNKNOWN_NODE' || e.code === 'CONTENT_REFUSED' ? e.detail : undefined);
       results[id] = result;
       ran.push(id);
       emit({ type: 'node-error', nodeId: id, result });

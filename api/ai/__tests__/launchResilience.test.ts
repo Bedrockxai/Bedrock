@@ -48,7 +48,7 @@ import generateQuestions from '../generate-questions.js';
 import workflows from '../../workflows/index.js';
 import { AiCompletionError, AI_DEFAULT_BUDGET_MS } from '../../_lib/ai.js';
 import { afterResponse, STOPPED_ANSWER_MESSAGE, TRUNCATED_ANSWER_MESSAGE } from '../../_lib/aiHttp.js';
-import { getUseCaseProfile } from '../../_lib/useCaseProfiles.js';
+import { NEUTRAL_QUESTIONS, getUseCaseProfile } from '../../_lib/useCaseProfiles.js';
 
 const signedInUser = { id: 'user_A', email: 'a@example.com', name: 'A', role: 'r', plan: 'Free Plan', subscriptionTier: 'free', isGuest: false };
 
@@ -202,7 +202,7 @@ describe('usage traces never hold back the answer', () => {
     const res = mockRes();
     expect(await settlesQuickly(generateQuestions(mockReq({ ideaText: 'an app' }), res))).toBe('done');
     expect(res.statusCode).toBe(200);
-    expect(res.body).toEqual(getUseCaseProfile('coding-agent').fallbackQuestions);
+    expect(res.body).toEqual(NEUTRAL_QUESTIONS);
   });
 });
 

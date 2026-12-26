@@ -23,6 +23,13 @@ const posthogOptions = {
   // and every event is scrubbed of keys, tokens and secret URL parameters before it leaves the browser
   mask_all_text: true,
   mask_all_element_attributes: true,
+  session_recording: {
+    maskAllInputs: true,
+    maskAllElementAttributes: true,
+    maskTextSelector: '*',
+    recordBody: false,
+    recordHeaders: false,
+  },
   before_send: (event: CaptureResult | null) => scrubDeep(event),
 }
 

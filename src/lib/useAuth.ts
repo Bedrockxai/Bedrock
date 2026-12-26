@@ -5,6 +5,66 @@ import { isDesktopApp } from './platform';
 const AUTH_STORAGE_KEY = 'bedrock_auth_session';
 const AUTH_UPDATE_EVENT = 'bedrock_auth_update';
 const API_KEYS_STORAGE_KEY = 'bedrock_api_keys';
+const TOKEN_STORAGE_KEYS = ['bedrock_token', 'bedrock_auth_token'] as const;
+const AUTH_ARTIFACT_KEYS = [
+  AUTH_STORAGE_KEY,
+  'bedrock_auth_event',
+  'bedrock_active_user_id',
+  ...TOKEN_STORAGE_KEYS,
+] as const;
+
+// Tracks an external browser OAuth login completed in this window lifetime.
+// Starts false after every restart or page reload so persisted localStorage cannot bypass Clerk.
+let externalAuthInWindow = false;
+
+export function clearStoredAuthTokens(): void {
+  try {
+    for (const key of TOKEN_STORAGE_KEYS) {
+      localStorage.removeItem(key);
+    }
+  } catch {}
+}
+
+export function clearStoredAuthState(): void {
+  try {
+    for (const key of AUTH_ARTIFACT_KEYS) {
+      localStorage.removeItem(key);
+    }
+  } catch {}
+}
+
+function hasAnyStoredAuthArtifacts(): boolean {
+  try {
+    return AUTH_ARTIFACT_KEYS.some((key) => localStorage.getItem(key) !== null);
+  } catch {
+    return false;
+  }
+}
+
+/** Returns true when a stored Bearer JWT exists and is unexpired; removes expired tokens. */
+export function hasValidStoredToken(now = Date.now()): boolean {
+  try {
+    const raw = localStorage.getItem('bedrock_token') || localStorage.getItem('bedrock_auth_token');
+    if (!raw) return false;
+    const parts = raw.trim().split('.');
+    if (parts.length !== 3) return false;
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
+    const binary = atob(padded);
+    const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+    const claims = JSON.parse(new TextDecoder().decode(bytes));
+    if (typeof claims?.exp !== 'number' || !Number.isFinite(claims.exp)) {
+      return false;
+    }
+    if (claims.exp * 1000 <= now) {
+      clearStoredAuthTokens();
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 // 7 days of inactivity in milliseconds (7 * 24 * 60 * 60 * 1000)
 export const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
@@ -68,11 +128,7 @@ function getStoredSession(): AuthSession {
 
     if (parsed.isLoggedIn) {
       if (isSessionExpired(parsed)) {
-        try {
-          localStorage.removeItem(AUTH_STORAGE_KEY);
-          localStorage.removeItem('bedrock_auth_event');
-          localStorage.removeItem('bedrock_active_user_id');
-        } catch {}
+        clearStoredAuthState();
         return { isLoggedIn: false };
       }
 
@@ -105,10 +161,14 @@ export function useAuth() {
   );
 
   const isExpired = localSession.isLoggedIn && isSessionExpired(localSession);
-  const isLoggedIn = !isExpired && (isClerkLoggedIn || localSession.isLoggedIn);
+  const hasValidToken = hasValidStoredToken();
+  const isLoggedIn =
+    !isExpired &&
+    (isClerkLoggedIn || (localSession.isLoggedIn && (hasValidToken || externalAuthInWindow)));
   const isLoaded = clerkAuth ? clerkAuth.isLoaded : true;
 
   const logout = useCallback(async () => {
+    externalAuthInWindow = false;
     try {
       if (typeof clerk?.signOut === 'function') {
         await clerk.signOut();
@@ -121,9 +181,7 @@ export function useAuth() {
       console.error('Failed to logout via Clerk', e);
     }
     try {
-      localStorage.removeItem(AUTH_STORAGE_KEY);
-      localStorage.removeItem('bedrock_auth_event');
-      localStorage.removeItem('bedrock_active_user_id');
+      clearStoredAuthState();
       sessionStorage.clear();
     } catch (e) {
       console.error('Failed to clear local auth session', e);
@@ -136,6 +194,9 @@ export function useAuth() {
   useEffect(() => {
     const syncAuth = () => {
       const stored = getStoredSession();
+      if (!stored.isLoggedIn) {
+        externalAuthInWindow = false;
+      }
       if (stored.isLoggedIn && isSessionExpired(stored)) {
         logout();
       } else {
@@ -151,6 +212,20 @@ export function useAuth() {
       window.removeEventListener('storage', syncAuth);
     };
   }, [logout]);
+
+  // Never keep stale persisted auth data after Clerk loads signed out with no valid desktop token
+  // (desktop storage now survives restarts, so stale state would route into /app and hit 401s).
+  useEffect(() => {
+    if (!isLoaded || isClerkLoggedIn || externalAuthInWindow || hasValidStoredToken()) {
+      return;
+    }
+    if (localSession.isLoggedIn || hasAnyStoredAuthArtifacts()) {
+      clearStoredAuthState();
+      if (localSession.isLoggedIn) {
+        setLocalSession({ isLoggedIn: false });
+      }
+    }
+  }, [isLoaded, isClerkLoggedIn, localSession.isLoggedIn]);
 
   // Enforce 7-day inactivity check on Clerk user
   useEffect(() => {
@@ -264,6 +339,9 @@ export function useAuth() {
       loginTime: new Date().toISOString(),
       lastActiveAt: now,
     };
+    if (hasValidStoredToken(now)) {
+      externalAuthInWindow = true;
+    }
     try {
       localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(newSession));
     } catch (e) {

@@ -33,6 +33,7 @@ const EXPECTED = {
   Trace: {
     id: ['text', 'NO'], user_id: ['text', 'NO'], node_origin: ['text', 'NO'], model_target: ['text', 'NO'],
     tokens_used: ['integer', 'NO'], latency_ms: ['integer', 'NO'], status: ['text', 'NO'], created_at: [TS, 'NO'],
+    target_type: ['text', 'YES'], depth: ['text', 'YES'], prompt_version: ['text', 'YES'], quality_status: ['text', 'YES'], // 0022
   },
   BranchingTree: {
     id: ['text', 'NO'], user_id: ['text', 'NO'], title: ['text', 'NO'], nodes: ['text', 'NO'], edges: ['text', 'NO'],
@@ -64,20 +65,29 @@ const EXPECTED = {
     token: ['text', 'NO'], workflow_id: ['text', 'NO'], user_id: ['text', 'NO'], created_at: ['timestamp with time zone', 'NO'],
     revoked_at: ['timestamp with time zone', 'YES'], view_count: ['integer', 'NO'],
   },
+  // 0022 ratings
+  PromptRating: {
+    id: ['text', 'NO'], user_id: ['text', 'NO'], trace_id: ['text', 'NO'], rating: ['text', 'NO'], reasons: ['ARRAY', 'NO'],
+    target_type: ['text', 'NO'], depth: ['text', 'YES'], model_target: ['text', 'NO'], prompt_version: ['text', 'YES'],
+    created_at: ['timestamp with time zone', 'NO'], updated_at: ['timestamp with time zone', 'NO'],
+  },
 };
-// 0021: indexes the Branching v2 queries and the cascades rely on (name -> table)
+// 0021 and 0022: indexes the queries and the cascades rely on (name -> table)
 const EXPECTED_INDEXES = {
   WorkflowVersion_workflow_id_version_key: 'WorkflowVersion', WorkflowVersion_user_id_idx: 'WorkflowVersion',
   WorkflowRun_user_id_created_at_idx: 'WorkflowRun', WorkflowRun_workflow_id_idx: 'WorkflowRun',
   WorkflowShare_one_active_idx: 'WorkflowShare', WorkflowShare_workflow_id_idx: 'WorkflowShare', WorkflowShare_user_id_idx: 'WorkflowShare',
+  PromptRating_user_id_trace_id_key: 'PromptRating', PromptRating_created_at_idx: 'PromptRating',
 };
-// 0021: [table, column, referenced table, ON DELETE]
+// 0021 and 0022: [table, column, referenced table, ON DELETE]
 const EXPECTED_FKS = [
   ['"WorkflowVersion"', 'workflow_id', '"BranchingTree"', 'CASCADE'], ['"WorkflowVersion"', 'user_id', '"User"', 'CASCADE'],
   ['"WorkflowRun"', 'workflow_id', '"BranchingTree"', 'SET NULL'], ['"WorkflowRun"', 'user_id', '"User"', 'CASCADE'],
   ['"WorkflowShare"', 'workflow_id', '"BranchingTree"', 'CASCADE'], ['"WorkflowShare"', 'user_id', '"User"', 'CASCADE'],
+  ['"PromptRating"', 'user_id', '"User"', 'CASCADE'],
 ];
-const EXPECTED_TRIGGERS = ['WorkflowVersion_owner_check', 'WorkflowRun_owner_check', 'WorkflowShare_owner_check', 'WorkflowRun_daily_cap'];
+const EXPECTED_TRIGGERS = ['WorkflowVersion_owner_check', 'WorkflowRun_owner_check', 'WorkflowShare_owner_check', 'WorkflowRun_daily_cap',
+  'PromptRating_from_trace', 'PromptRating_guard_update', 'PromptRating_no_truncate'];
 // Columns the API reads from "User" in GET /api/user/profile (api/user/profile.ts, CHG-0013)
 const PROFILE_COLUMNS = ['id', 'name', 'username', 'email', 'avatar_url', 'avatar_initials', 'plan', 'role', 'bio', 'location',
   'organization', 'github', 'huggingface', 'website', 'joined_date', 'created_at', 'subscription_tier', 'birth_date', 'referral_source', 'plan_expires_at'];
@@ -127,10 +137,10 @@ for (const t of ['"Prompt"', '"BranchingTree"', '"Trace"']) {
 }
 for (const [t, col, ref, del] of EXPECTED_FKS) {
   const re = new RegExp(`FOREIGN KEY \\(${col}\\) REFERENCES ${ref.replace(/"/g, '"?')}\\(id\\)`);
-  if (!cons.some((c) => c.tbl === t && c.contype === 'f' && re.test(c.def) && c.on_delete === del)) diff(`${t}.${col} has no FOREIGN KEY to ${ref} with ON DELETE ${del} (0021)`);
+  if (!cons.some((c) => c.tbl === t && c.contype === 'f' && re.test(c.def) && c.on_delete === del)) diff(`${t}.${col} has no FOREIGN KEY to ${ref} with ON DELETE ${del} (0021 / 0022)`);
 }
-for (const t of ['"WorkflowVersion"', '"WorkflowRun"']) {
-  if (!cons.some((c) => c.tbl === t && c.contype === 'p')) diff(`${t} has no PRIMARY KEY (0021)`);
+for (const t of ['"WorkflowVersion"', '"WorkflowRun"', '"PromptRating"']) {
+  if (!cons.some((c) => c.tbl === t && c.contype === 'p')) diff(`${t} has no PRIMARY KEY (0021 / 0022)`);
 }
 if (!cons.some((c) => c.tbl === '"WorkflowShare"' && c.contype === 'p' && /\(token\)/.test(c.def))) diff('"WorkflowShare" has no PRIMARY KEY (token) (0021)');
 
@@ -140,7 +150,7 @@ for (const i of idx) console.log(`      ${i.indexdef}`);
 const invalid = await sql`SELECT c.relname FROM pg_index x JOIN pg_class c ON c.oid = x.indexrelid WHERE NOT x.indisvalid`;
 for (const i of invalid) diff(`index ${i.relname} is INVALID (an interrupted CONCURRENTLY build): run that migration's down, then up`);
 for (const [name, table] of Object.entries(EXPECTED_INDEXES)) {
-  if (!idx.some((i) => i.indexname === name && i.tablename === table)) diff(`index "${name}" on "${table}" is missing (0021)`);
+  if (!idx.some((i) => i.indexname === name && i.tablename === table)) diff(`index "${name}" on "${table}" is missing (0021 / 0022)`);
 }
 const userIdx = idx.filter((i) => i.tablename === 'User').map((i) => i.indexdef);
 console.log(`INFO  unique index on User.username: ${userIdx.some((d) => /UNIQUE/.test(d) && /username/.test(d)) ? 'yes' : 'NO'}`);
@@ -157,9 +167,9 @@ const fns = await sql`
 `;
 for (const f of fns) console.log(`      ${f.proname}(${f.args}) owner=${f.owner} grants=${f.acl} settings=${f.cfg}`);
 const guards = trg.filter((t) => /_(guard_update|no_truncate)$/.test(t.tgname)).length;
-console.log(`INFO  row guards / TRUNCATE blocks (0011): ${guards} of 12 present`);
+console.log(`INFO  row guards / TRUNCATE blocks (0011, 0022): ${guards} of 14 present`);
 console.log(`INFO  daily usage-record cap (0015): ${trg.some((t) => t.tgname === 'Trace_daily_cap') ? 'present' : 'NOT present'}`);
-for (const name of EXPECTED_TRIGGERS) if (!trg.some((t) => t.tgname === name)) diff(`trigger ${name} is missing (0021)`);
+for (const name of EXPECTED_TRIGGERS) if (!trg.some((t) => t.tgname === name)) diff(`trigger ${name} is missing (0021 / 0022)`);
 
 console.log('\n== Roles and table grants');
 const [{ me }] = await sql`SELECT current_user AS me`;

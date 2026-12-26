@@ -6,6 +6,7 @@ export interface QuestionOutput {
 }
 
 import { getModelTuning } from './modelTuning.js';
+import { NOT_ALLOWED_MESSAGE } from './contentRules.js';
 
 // Server keys only. VITE_* variables are for the browser bundle and must never hold a provider secret.
 const keyCooldownMap = new Map<string, number>();
@@ -75,6 +76,8 @@ interface ProviderResult {
   truncated: boolean;
   /** 'filtered': the provider stopped the answer (content filter, recitation...), not the output limit */
   stopReason?: 'filtered';
+  /** The provider's safety filter blocked the question or stopped the answer (one kind of 'filtered') */
+  safetyBlock?: boolean;
   usage?: TokenUsage;
   /** The model that really answered, when a provider may fall back to another one by itself (Gemini) */
   servedModel?: string;
@@ -106,7 +109,7 @@ function geminiUsage(raw: any): TokenUsage | undefined {
 interface ProviderEvent {
   chunk: string;
   /** Why the answer ended; null while it is still running */
-  finish: 'stop' | 'length' | 'filtered' | null;
+  finish: 'stop' | 'length' | 'filtered' | 'safety' | null;
   usage?: TokenUsage;
   /** The provider reported a failure inside a 200 answer */
   error?: Error;
@@ -120,34 +123,63 @@ function inBandError(raw: unknown): Error {
   return Number.isInteger(status) && status >= 400 && status <= 599 ? new ProviderHttpError(message, status) : new Error(message);
 }
 
+/**
+ * OpenRouter reports flagged text as an error, with status 403 or inside a 200 answer: `metadata.error_type`, or the
+ * older `metadata.reasons` with `flagged_input` (openrouter.ai/docs, "Errors and debugging", read 2026-12-22).
+ * It must not be handled as a refused key, and `flagged_input` is the user's text, so the body must not be logged.
+ */
+function isSafetyError(error: unknown): boolean {
+  const metadata = (error as { metadata?: Record<string, unknown> } | null)?.metadata;
+  if (!metadata || typeof metadata !== 'object') return false;
+  return metadata.error_type === 'content_policy_violation' || metadata.error_type === 'refusal' || 'flagged_input' in metadata;
+}
+
+/** The same check for the body of an HTTP error. */
+function isSafetyErrorBody(body: string): boolean {
+  try {
+    return isSafetyError(JSON.parse(body)?.error);
+  } catch {
+    return false;
+  }
+}
+
 /** OpenAI format (Groq, OpenRouter): `delta` in a stream, `message` in a JSON body. */
 function readChatEvent(json: any): ProviderEvent {
   const choice = json?.choices?.[0];
   const reason = choice?.finish_reason;
   const failure = json?.error ?? choice?.error ?? (reason === 'error' ? 'finish_reason "error"' : null);
+  if (isSafetyError(failure)) return { chunk: choice?.delta?.content || choice?.message?.content || '', finish: 'safety', usage: openAiUsage(json) };
   return {
     chunk: choice?.delta?.content || choice?.message?.content || '',
-    finish: !reason ? null : reason === 'length' ? 'length' : reason === 'content_filter' ? 'filtered' : 'stop',
+    finish: !reason ? null : reason === 'length' ? 'length' : reason === 'content_filter' ? 'safety' : 'stop',
     usage: openAiUsage(json),
     ...(failure ? { error: inBandError(failure) } : {}),
   };
 }
 
-/** Gemini: any end other than STOP or MAX_TOKENS (SAFETY, RECITATION, ...) means the model was stopped early. */
+/**
+ * Gemini's values for harmful content, in `finishReason` (the answer) and `promptFeedback.blockReason` (the question;
+ * then there is no candidate at all). From ai.google.dev/api/generate-content, read 2026-12-22. The other values
+ * (RECITATION, LANGUAGE, SPII, OTHER, ...) are early stops that say nothing about harm.
+ */
+const GEMINI_SAFETY_REASONS: ReadonlySet<string> = new Set(['SAFETY', 'BLOCKLIST', 'PROHIBITED_CONTENT', 'IMAGE_SAFETY', 'IMAGE_PROHIBITED_CONTENT']);
+
+/** Gemini: any end other than STOP or MAX_TOKENS means the model was stopped early. */
 function readGeminiEvent(json: any): ProviderEvent {
   const candidate = json?.candidates?.[0];
-  const reason = candidate?.finishReason;
+  const reason = json?.promptFeedback?.blockReason ?? candidate?.finishReason;
   return {
     chunk: candidate?.content?.parts?.[0]?.text || '',
-    finish: !reason ? null : reason === 'STOP' ? 'stop' : reason === 'MAX_TOKENS' ? 'length' : 'filtered',
+    finish: !reason ? null : reason === 'STOP' ? 'stop' : reason === 'MAX_TOKENS' ? 'length' : GEMINI_SAFETY_REASONS.has(reason) ? 'safety' : 'filtered',
     usage: geminiUsage(json),
     ...(json?.error ? { error: inBandError(json.error) } : {}),
   };
 }
 
-const cutOffFields = (finish: ProviderEvent['finish']): Pick<ProviderResult, 'truncated' | 'stopReason'> => ({
-  truncated: finish === 'length' || finish === 'filtered',
-  ...(finish === 'filtered' ? { stopReason: 'filtered' as const } : {}),
+const cutOffFields = (finish: ProviderEvent['finish']): Pick<ProviderResult, 'truncated' | 'stopReason' | 'safetyBlock'> => ({
+  truncated: finish === 'length' || finish === 'filtered' || finish === 'safety',
+  ...(finish === 'filtered' || finish === 'safety' ? { stopReason: 'filtered' as const } : {}),
+  ...(finish === 'safety' ? { safetyBlock: true } : {}),
 });
 
 /** A non-streamed answer. */
@@ -344,6 +376,7 @@ export type AiErrorCode =
   | 'AI_DEADLINE_EXCEEDED'
   | 'AI_STREAM_INTERRUPTED'
   | 'AI_OUTPUT_TRUNCATED'
+  | 'AI_CONTENT_BLOCKED'
   | 'AI_CLIENT_ABORTED';
 
 /**
@@ -368,6 +401,7 @@ const PUBLIC_AI_ERROR_MESSAGES: Record<AiErrorCode, string> = {
   AI_DEADLINE_EXCEEDED: 'The AI request took too long. Please try again.',
   AI_STREAM_INTERRUPTED: 'The AI response was interrupted. Please try again.',
   AI_OUTPUT_TRUNCATED: 'The result was too long to finish. Try a shorter prompt or a smaller change.',
+  AI_CONTENT_BLOCKED: NOT_ALLOWED_MESSAGE,
   AI_CLIENT_ABORTED: 'The request was cancelled.',
 };
 
@@ -689,7 +723,8 @@ async function callGemini(
             tokensPassedOn = true;
             onToken(chunk);
           });
-          if (!streamed.text) throw new Error('Gemini sent an empty stream');
+          // Empty because the question was blocked is an answer about this text, not a fault of Gemini
+          if (!streamed.text && !streamed.stopReason) throw new Error('Gemini sent an empty stream');
           return { ...streamed, servedModel: m };
         }
 
@@ -773,6 +808,7 @@ async function callOpenRouter(
 
       if (!res.ok) {
         const err = await res.text();
+        if (isSafetyErrorBody(err)) return { text: '', ...cutOffFields('safety') };
         const retryAfter = providerRetryAfterSeconds(res, err);
         const httpError = new ProviderHttpError(`OpenRouter API returned ${res.status}: ${clip(err)}`, res.status, retryAfter);
         if (res.status === 429 || KEY_LEVEL_STATUSES.has(res.status)) {
@@ -852,7 +888,9 @@ function targetForModel(model: unknown, chosen: ProviderTarget): ProviderTarget 
 }
 
 /**
- * Multi-provider execution with Upstash Redis distributed load balancing, circuit breaking, and automatic fallback
+ * Multi-provider execution with Upstash Redis distributed load balancing, circuit breaking, and automatic fallback.
+ * When a safety filter blocks the text, one other provider is asked, because filters also block harmless text. If that
+ * one blocks it too, this throws AI_CONTENT_BLOCKED. A block never counts as a fault of the provider.
  */
 export async function executeAiCompletion(
   prompt: string,
@@ -928,15 +966,16 @@ export async function executeAiCompletion(
 
   let lastError: Error | null = null;
   let lastAttempted: ProviderTarget | null = null;
-  const throttledProviders = new Set<string>();
+  const skippedProviders = new Set<string>();
   let deadlineExceeded = false;
+  let safetyBlocks = 0;
 
   for (const provider of executionOrder) {
     // The client left: stop before starting another paid call
     if (options?.signal?.aborted) throw aiError('AI_CLIENT_ABORTED');
 
-    // If this provider's entire family hit 429 rate limit, skip sibling models sharing the same key
-    if (throttledProviders.has(provider.provider)) {
+    // The key was refused, or the family's safety filter blocked this text: its sibling models would do the same
+    if (skippedProviders.has(provider.provider)) {
       continue;
     }
 
@@ -991,6 +1030,19 @@ export async function executeAiCompletion(
       );
       const text = stripReasoningText(result.text || '');
       const served = targetForModel(result.servedModel, provider);
+      if (result.safetyBlock && tokensEmitted === 0) {
+        safetyBlocks++;
+        console.warn(`[AI] The safety filter of ${served.name} blocked the text.`);
+        if (safetyBlocks === 2) {
+          const blocked = aiError('AI_CONTENT_BLOCKED');
+          blocked.model = served.name;
+          throw blocked;
+        }
+        skippedProviders.add(provider.provider);
+        lastError = new Error('blocked by a safety filter');
+        // Without another provider to ask, the part that was written is used, marked as cut off
+        if (!text.trim() || executionOrder.slice(executionOrder.indexOf(provider) + 1).some((p) => !skippedProviders.has(p.provider))) continue;
+      }
       if (text && text.trim().length > 0) {
         if (result.truncated) {
           console.warn(
@@ -1034,6 +1086,7 @@ export async function executeAiCompletion(
     } catch (err: any) {
       // The client left and cancelled the call: that says nothing about the provider, and nothing more should be tried
       if (options?.signal?.aborted) throw aiError('AI_CLIENT_ABORTED');
+      if (err instanceof AiCompletionError) throw err;
 
       // When Gemini broke mid-answer this is the model that was answering, which may be its fallback
       const failed = targetForModel(err?.servedModel, provider);
@@ -1058,7 +1111,7 @@ export async function executeAiCompletion(
       lastError = err;
 
       if (keyRefused) {
-        throttledProviders.add(provider.provider);
+        skippedProviders.add(provider.provider);
       }
 
       // If tokens have already been streamed to the client, we cannot fail over transparently

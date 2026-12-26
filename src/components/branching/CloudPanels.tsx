@@ -1,6 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { AlertTriangle, BookOpenText, Check, Copy, Flame, History, Link2, Loader2, Medal, RotateCcw, Share2, Wand2, X } from 'lucide-react';
+import { AlertTriangle, BookOpenText, Check, Copy, Flame, Heart, History, Link2, Loader2, Medal, RotateCcw, Share2, ShieldOff, Wand2, X } from 'lucide-react';
+import { explainNodeError } from './friendlyError';
+import { renderSupportMessage } from '../generator/needsDetailHelpers';
 import { cn } from '../../lib/utils';
 import { isFeatureUnavailable, workflowApi, type WorkflowExplanation, type WorkflowStats, type WorkflowVersionInfo } from '../../lib/workflowApi';
 import { BUILD_IDEAS, badgesFor, shareLinkFor, toCanvas, type CanvasWorkflow } from './cloudHelpers';
@@ -61,6 +63,23 @@ function Shell({ open, onClose, title, icon, children, wide }: { open: boolean; 
 }
 
 function ErrorLine({ text }: { text: string }) {
+  const friendly = explainNodeError(text);
+  if (friendly.variant === 'support') {
+    return (
+      <p role="status" className="ph-no-capture text-[12px] text-amber-100 bg-stone-950/90 border border-amber-200/25 rounded-xl px-3 py-2 flex items-start gap-2">
+        <Heart className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-200" aria-hidden={true} />
+        <span>{renderSupportMessage(friendly.message)}</span>
+      </p>
+    );
+  }
+  if (friendly.variant === 'refusal') {
+    return (
+      <p role="status" className="ph-no-capture text-[12px] text-slate-200 bg-slate-950/90 border border-slate-500/35 rounded-xl px-3 py-2 flex items-start gap-2">
+        <ShieldOff className="w-3.5 h-3.5 shrink-0 mt-0.5 text-slate-300" aria-hidden={true} />
+        <span>{friendly.message}</span>
+      </p>
+    );
+  }
   return (
     <p role="alert" className="text-[12px] text-rose-200 bg-rose-500/10 border border-rose-500/25 rounded-xl px-3 py-2 flex items-start gap-1.5">
       <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />

@@ -85,6 +85,9 @@ The API refuses AI calls when `reserve_quota()` errors (it fails closed, on purp
 | `WORKFLOW_NOT_OWNED` (23503) | a version, run or share link was written for a workflow that does not exist or belongs to another account (0021) | a bug or an attack: the API should have checked first (Backend); answer 404 |
 | `DAILY_RUN_LIMIT` (23514) | an account wrote 2,000 run records in 24 hours (0021) | expected for abuse; the API should answer 429 |
 | `WorkflowVersion_size_chk`, `WorkflowRun_sanity_chk` (23514) | a version or run record breaks a size / number rule (0021) | API should have refused first: Backend |
+| `RATING_TRACE_NOT_FOUND` (23503) | a rating for a document that does not exist, belongs to someone else, or was deleted (0022) | the API answers 404 |
+| `PromptRating_reasons_chk`, `PromptRating_rating_chk`, `PromptRating_codes_chk`, `Trace_quality_chk` (23514) | a value that is not in the fixed list (0022) | API should have refused first, or a new type needs a migration: Backend / Database |
+| `PROMPT_RATINGS_HAVE_DATA` | `down` of 0022 refused: ratings exist | roll back the code instead |
 | `BRANCHING_V2_HAS_DATA` | `down` of 0021 refused: saved versions, run records or share links exist | roll back the code instead (section 8) |
 | `Another migration run holds the lock` | a `migrate.mjs` run is active or crashed less than 30 minutes ago | wait, or `DELETE FROM schema_migrations_lock;` if sure no run is active |
 | `was edited after it was applied` | a migration file changed after it ran (checksum) | restore the file; put the change in a NEW migration |
@@ -123,10 +126,10 @@ in `DATABASE_URL_DEV` for this window only (the tools read only that name); clos
 2. Apply: `node db/migrate.mjs up --yes --host <production host>`. Expected: `applying 0021_branching_v2 ...` then done.
    If it prints `IMPORTANT: role bedrock_app exists`, step 3 is required (else it is still recommended).
 3. Rights for the app role: `node db/migrate.mjs roles --yes --host <production host>`. Every line must end `ok`
-   (20 lines; the last three are the new tables). Without this, an app using `bedrock_app` gets
+   (21 lines). Without this, an app using `bedrock_app` gets
    `permission denied` on the new tables (503 `FEATURE_NOT_READY`; nothing else breaks).
 4. Check: `node db/check-schema.mjs`. Expected last line: `0 difference(s) found.` Before step 2 it lists the 23 missing
-   0021 items (3 tables, 6 foreign keys, 3 primary keys, 7 indexes, 4 triggers): that list is the to-do, not an error.
+   0021 items (plus 12 for 0022; 3 tables, 6 foreign keys, 3 primary keys, 7 indexes, 4 triggers): that list is the to-do, not an error.
 5. Optional: `node db/readiness.mjs` (one screen, read only).
 6. Tell the Backend session / Gemini "0021 applied, roles re-run, 0 differences" and only then deploy the Backend.
 7. Daily cleanup: the Backend cron must also run the `runs_purge` statement (`db/PAGING.md`) so run records older

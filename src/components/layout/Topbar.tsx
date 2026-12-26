@@ -84,19 +84,19 @@ export function Topbar() {
 
   return (
     <header className="fixed top-0 left-0 right-0 z-50 h-20 bg-transparent pointer-events-none">
-      <div className="relative w-full px-4 sm:px-8 h-full flex items-center justify-between">
+      <div className="relative w-full px-3 sm:px-5 xl:px-8 h-full flex items-center justify-between gap-2 xl:gap-4">
         
         {/* Brand */}
         <Link 
           to={brandLink} 
-          className="pointer-events-auto flex items-center gap-2.5 py-1 text-white group hover:opacity-90 transition-all select-none active:scale-[0.98]"
+          className="pointer-events-auto shrink-0 flex items-center gap-2 lg:gap-2.5 py-1 text-white group hover:opacity-90 transition-all select-none active:scale-[0.98]"
         >
           <img 
             src="/logo-tight.png" 
             alt="Bedrock Logo" 
             className="w-7 h-7 object-contain filter drop-shadow-[0_0_10px_rgba(139,212,186,0.35)] group-hover:scale-105 transition-transform" 
           />
-          <span className="font-display font-bold text-lg tracking-tight text-white group-hover:text-copper-400 transition-colors">
+          <span className="hidden lg:inline font-display font-bold text-lg tracking-tight text-white group-hover:text-copper-400 transition-colors whitespace-nowrap">
             Bedrock
           </span>
         </Link>
@@ -251,11 +251,17 @@ export function Topbar() {
         </Menu>
 
         {/* Right User Actions - Floating Air Island */}
-        <div className="pointer-events-auto flex items-center gap-2.5 sm:gap-3 bg-black/45 p-1.5 px-3 rounded-2xl border border-white/10 shadow-lg shadow-black/30 backdrop-blur-xl">
+        <div className="pointer-events-auto shrink-0 flex items-center gap-1.5 lg:gap-2 xl:gap-3 bg-black/45 p-1 lg:p-1.5 px-2 xl:px-3 rounded-2xl border border-white/10 shadow-lg shadow-black/30 backdrop-blur-xl">
           {/* Website only: Upgrade button for free and pro tiers (suppressed for ultimate) */}
           {!isDesktop && normalizeTier(profile?.plan) !== 'ultimate' && (
-            <Link to="/app/pricing" className="hidden md:flex items-center justify-center px-3.5 py-1.5 bg-gradient-to-r from-copper-500 to-copper-600 hover:from-copper-400 hover:to-copper-500 text-white text-xs font-semibold uppercase tracking-wider rounded-full shadow-md shadow-copper-500/25 transition-all border border-copper-400/30">
-              {normalizeTier(profile?.plan) === 'pro' ? 'Upgrade to Ultimate' : 'Upgrade'}
+            <Link to="/app/pricing" className="hidden md:flex items-center justify-center whitespace-nowrap px-2.5 xl:px-3.5 py-1.5 bg-gradient-to-r from-copper-500 to-copper-600 hover:from-copper-400 hover:to-copper-500 text-white text-[11px] xl:text-xs font-semibold uppercase tracking-wider rounded-full shadow-md shadow-copper-500/25 transition-all border border-copper-400/30">
+              {normalizeTier(profile?.plan) === 'pro' ? (
+                <span>
+                  Upgrade<span className="hidden 2xl:inline"> to Ultimate</span>
+                </span>
+              ) : (
+                'Upgrade'
+              )}
             </Link>
           )}
 
@@ -282,7 +288,7 @@ export function Topbar() {
           <Link 
             to="/app/settings" 
             className={cn(
-              "px-3 py-1.5 text-xs font-medium rounded-xl transition-colors border",
+              "px-2 lg:px-2.5 xl:px-3 py-1.5 text-[11px] lg:text-xs font-medium rounded-xl transition-colors border whitespace-nowrap",
               location.pathname === '/app/settings'
                 ? "bg-white/10 text-white border-white/20"
                 : "text-gray-400 hover:text-white hover:bg-white/5 border-transparent"
@@ -290,20 +296,20 @@ export function Topbar() {
           >
             Settings
           </Link>
-          <div className="h-5 w-px bg-white/10 hidden sm:block" />
+          <div className="h-5 w-px bg-white/10 hidden xl:block" />
           <Link 
             to="/app/profile" 
             className={cn(
-              "flex items-center gap-2.5 p-1 rounded-xl group transition-all duration-200 border",
+              "flex items-center gap-2 xl:gap-2.5 p-1 rounded-xl group transition-all duration-200 border",
               location.pathname === '/app/profile'
                 ? "bg-white/10 border-copper-500/40 shadow-sm shadow-copper-500/10"
                 : "border-transparent hover:bg-white/5 hover:border-white/10"
             )}
             title="View Profile"
           >
-            <div className="text-right hidden sm:block">
-              <p className="text-xs font-semibold text-white leading-none group-hover:text-copper-300 transition-colors">{displayName}</p>
-              <p className="text-[10px] font-mono text-gray-400 mt-0.5">
+            <div className="text-right hidden xl:block min-w-0 max-w-[120px]">
+              <p className="text-xs font-semibold text-white leading-none group-hover:text-copper-300 transition-colors truncate">{displayName}</p>
+              <p className="text-[10px] font-mono text-gray-400 mt-0.5 truncate">
                 {isDesktop ? 'Local Session' : profile.plan}
               </p>
             </div>

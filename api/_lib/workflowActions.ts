@@ -14,6 +14,7 @@ import {
   buildGenerateSystemPrompt, buildGeneratedWorkflow, describeGraphForAi, EXPLAIN_SYSTEM_PROMPT, parseAiJsonObject, readExplanation, WORKFLOW_AI_LIMITS,
 } from './workflowAi.js';
 import { executeAiCompletion } from './ai.js';
+import { recordRefusal, sendNeedsDetailError } from './ideaGate.js';
 import { checkPromptInjection, releaseQuota, reserveQuota, sanitizeAndDelimitPrompt, sendQuotaDenied } from './security.js';
 import { aiDeadlineFrom, clientAbortSignal, failureOutcome, getRequestId, isPaidUser, logAiRequest, sendAiFailure } from './aiHttp.js';
 
@@ -364,6 +365,10 @@ async function handleGenerate(req: VercelRequest, res: VercelResponse, user: Aut
   if (!quota.allowed) return sendQuotaDenied(res, quota);
   checkPromptInjection(description, user.id, ip);
 
+  const refuse = (model?: string) => {
+    recordRefusal('not_allowed', { route: 'workflows/generate', nodeOrigin: 'Branching.generate', requestId, startTime, ip, userId: user.id, model });
+    return sendNeedsDetailError(res, 'not_allowed');
+  };
   const limit = PLAN_NODE_LIMIT[tier];
   let answered = false;
   try {
@@ -378,6 +383,7 @@ async function handleGenerate(req: VercelRequest, res: VercelResponse, user: Aut
     );
     answered = true;
     const proposal = parseAiJsonObject(text);
+    if (proposal?.refused === true) return refuse(model);
     const workflow = proposal ? buildGeneratedWorkflow(proposal, tier) : null;
     logAiRequest({ route: 'workflows/generate', requestId, outcome: workflow ? 'success' : 'error', latencyMs: Date.now() - startTime, model });
     if (!workflow) {
@@ -390,6 +396,7 @@ async function handleGenerate(req: VercelRequest, res: VercelResponse, user: Aut
     }
     return res.status(200).json({ ...workflow, planNodeLimit: nodeLimitForJson(tier), requestId });
   } catch (err) {
+    if ((err as { code?: string })?.code === 'AI_CONTENT_BLOCKED') return refuse((err as { model?: string }).model);
     const outcome = failureOutcome(err);
     if (outcome === 'error' && !answered) await releaseQuota(quota);
     logAiRequest({ route: 'workflows/generate', requestId, outcome, latencyMs: Date.now() - startTime, code: (err as { code?: string })?.code });

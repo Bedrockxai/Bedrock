@@ -321,3 +321,39 @@ SELECT COALESCE(has_table_privilege(current_user, to_regclass('public."WorkflowV
 
 With this check in place, remove `completeWithoutExpiry` (`api/_lib/billing.ts`): it records the payment without giving the
 time. Without it the webhook answers 500 and Razorpay sends the payment again once the database is fixed.
+
+---
+
+# Ratings and quality labels (migration 0022): for Backend to copy
+
+`tests/db/promptRatings.local.test.ts` runs exactly these blocks. Before 0022 (or before `roles` is run again) Postgres
+answers `42P01`, `42703` or `42501`.
+
+```sql
+-- name: trace_insert_labelled
+-- $1 trace id (TRC-...), $2 user id, $3 node origin, $4 model, $5 tokens, $6 latency ms, $7 status,
+-- $8 type: a RoleKey ('coding_agent', 'image_generation', 'video_generation', 'writing', 'freelancer_brief',
+--    'hackathon_pitch', 'no_code') or 'other'. Never the client's targetType text.
+-- $9 'short' | 'standard' | 'full' (never 'auto'), $10 prompt version, $11 'passed' | 'improved' | 'needs_attention'.
+-- Only for generated documents; every other AI call keeps the old insert (type stays NULL, so it cannot be rated).
+-- On 42703 (0022 not applied) or 23514 (a value not in the list): run the old 8-column insert, or the usage record is lost.
+INSERT INTO "Trace"(id, user_id, node_origin, model_target, tokens_used, latency_ms, status, created_at,
+                    target_type, depth, prompt_version, quality_status)
+VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), $8, $9, $10, $11)
+```
+
+```sql
+-- name: rating_save
+-- $1 new rating id (server-made: letters, digits, - and _, at most 64), $2 generationId, $3 signed-in user id,
+-- $4 'up' | 'down', $5 reasons as text[] (empty for 'up'). A second rating replaces the first.
+-- One row back = saved. NO row back = unknown document or someone else's: answer 404 for both.
+-- 42P01 / 42501 / 42703 = answer 503 { code: 'FEATURE_NOT_READY' }. Type, length, model and version are filled in by
+-- the database; do not send them.
+INSERT INTO "PromptRating"(id, user_id, trace_id, rating, reasons)
+SELECT $1, t.user_id, t.id, $4, $5::text[] FROM "Trace" t
+WHERE t.id = $2 AND t.user_id = $3 AND t.target_type IS NOT NULL
+ON CONFLICT (user_id, trace_id) DO UPDATE SET rating = EXCLUDED.rating, reasons = EXCLUDED.reasons, updated_at = now()
+RETURNING rating
+```
+
+After "clear my traces" or 90 days the usage record is gone: an existing rating stays, but can no longer be changed (404).

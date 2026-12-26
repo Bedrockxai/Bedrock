@@ -68,12 +68,14 @@ describe.skipIf(!PGlite)('readiness report', () => {
       expect((await collectReadiness(neonLike(db), { dir: MIGRATIONS_DIR })).problems).toEqual([]);
     });
 
-    it('catches the launch-day mistake: 0020 / 0021 applied but roles.sql not re-run', async () => {
+    it('catches the launch-day mistake: 0020 / 0021 / 0022 applied but roles.sql not re-run', async () => {
       await db.query(`REVOKE ALL ON "WorkflowVersion", "WorkflowRun", "WorkflowShare" FROM bedrock_app`);
       await db.query(`REVOKE UPDATE (plan_expires_at) ON "User" FROM bedrock_app`);
+      await db.query(`REVOKE ALL ON "PromptRating" FROM bedrock_app`);
       const text = (await collectReadiness(neonLike(db), { dir: MIGRATIONS_DIR })).problems.join(' | ');
       expect(text).toMatch(/no rights on the Branching v2 tables/);
       expect(text).toMatch(/cannot set plan_expires_at/);
+      expect(text).toMatch(/no rights on "PromptRating"/);
       await runSql(db, readDbFile('roles.sql'));
       expect((await collectReadiness(neonLike(db), { dir: MIGRATIONS_DIR })).problems).toEqual([]);
     });

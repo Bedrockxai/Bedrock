@@ -18,6 +18,7 @@ describe('phone release on the download page', () => {
   it('leaves the built-in version in place when GitHub has no answer', async () => {
     expect(await findMobileRelease(answers(json({}, false)))).toBeNull();
     expect(await findMobileRelease((async () => { throw new Error('offline'); }) as typeof fetch)).toBeNull();
+    expect(MOBILE_VERSION).toBe('1.2.3');
     expect(mobileDownloadUrl(MOBILE_VERSION)).toMatch(/^https:\/\/github\.com\/Bedrockxai\/Bedrock\/releases\/download\/mobile-v\d+\.\d+\.\d+\/Bedrock-Mobile\.apk$/);
   });
   it('recognises the device', () => {

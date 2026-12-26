@@ -3,6 +3,7 @@ import { authenticateRequest } from '../_lib/auth.js';
 import { getDb } from '../_lib/db.js';
 import { enforceRateLimit } from '../_lib/rateLimiter.js';
 import { DATA_LIMITS, sendDbFailure, firstFieldError, clampText, dbLimitKind, parseListQuery, encodeCursor, newRowId, serverRowId } from '../_lib/dataHttp.js';
+import { isInvalidDate, readBase, saveTree, sendInvalidBase, sendSaveConflict, versionFields } from '../_lib/workflowSave.js';
 import { handleShared, handleWorkflowAction, snapshotVersion } from '../_lib/workflowActions.js';
 
 /** Nodes and edges are stored as JSON text; a damaged value must not break the whole list. */
@@ -24,6 +25,8 @@ function mapWorkflow(r: any, summary: boolean) {
     // GET ?id= returns the graph
     ...(summary ? { sizeChars: Number(r.size_chars) || 0 } : { nodes: readJsonList(r.nodes), edges: readJsonList(r.edges) }),
     updatedAt: r.updated_at,
+    // To send back with the next save (see workflowSave.ts)
+    ...(r.cursor_ts ? { baseUpdatedAt: r.cursor_ts } : {}),
     createdAt: r.created_at,
   };
 }
@@ -75,7 +78,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     try {
       if (list.id) {
         const [row] = (await sql`
-          SELECT id, title, nodes, edges, created_at, updated_at
+          SELECT id, title, nodes, edges, created_at, updated_at, updated_at::text AS cursor_ts
           FROM "BranchingTree" WHERE id IN (${list.id}, ${serverRowId(user.id, list.id)}) AND user_id = ${user.id} LIMIT 1
         `) as any[];
         if (!row) return res.status(404).json({ error: 'Workflow not found', code: 'WORKFLOW_NOT_FOUND' });
@@ -115,11 +118,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       const rows = (list.summary
         ? await sql`
-            SELECT id, title, created_at, updated_at, char_length(nodes) + char_length(edges) AS size_chars
+            SELECT id, title, created_at, updated_at, char_length(nodes) + char_length(edges) AS size_chars,
+              updated_at::text AS cursor_ts
             FROM "BranchingTree" WHERE user_id = ${user.id} ORDER BY updated_at DESC
           `
         : await sql`
-            SELECT * FROM "BranchingTree" WHERE user_id = ${user.id} ORDER BY updated_at DESC
+            SELECT *, updated_at::text AS cursor_ts FROM "BranchingTree" WHERE user_id = ${user.id} ORDER BY updated_at DESC
           `) as any[];
       return res.status(200).json(rows.map((r: any) => mapWorkflow(r, list.summary)));
     } catch (err: any) {
@@ -143,6 +147,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(400).json({ error: `Workflow is too large (nodes and edges must be at most ${DATA_LIMITS.workflowJsonChars} characters)` });
     }
 
+    const base = readBase(body.baseUpdatedAt);
+    if (base === false || (base && !body.id)) return sendInvalidBase(res);
+    const answer = (rowId: string, title: string, ts: unknown, versionSaved: boolean) =>
+      res.status(200).json({ id: rowId, title, success: true, ...versionFields(ts), ...(versionSaved ? {} : { versionSaved }) });
+
     try {
       // The server owns every new row's id. A client id only says which of this user's rows is meant (see serverRowId).
       const id = body.id ? serverRowId(user.id, body.id) : newRowId();
@@ -151,19 +160,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       // Update only a workflow this user owns (rows saved before server ids keep their old id). A row of another
       // account is never touched: its id is simply not one of these two for this user's update.
       if (body.id) {
-        const updated = (await sql`
-          UPDATE "BranchingTree" SET
-            title = ${title},
-            nodes = ${nodes},
-            edges = ${edges},
-            updated_at = NOW()
-          WHERE id IN (${body.id}, ${id}) AND user_id = ${user.id}
-          RETURNING id
-        `) as Array<{ id: string }>;
-        if (updated.length > 0) {
-          await snapshotVersion(sql, user.id, updated[0].id, title, nodes, edges); // version history; never fails the save
-          return res.status(200).json({ id: updated[0].id, title, success: true });
+        const updated = await saveTree(sql, user.id, body.id, { title, nodes, edges }, base);
+        if (updated) {
+          // version history; never fails the save
+          return answer(updated.id, title, updated.version_ts, await snapshotVersion(sql, user.id, updated.id, title, nodes, edges));
         }
+        // The client knows a stored version, but it is not there any more: never bring back what was deleted
+        if (base) return await sendSaveConflict(res, sql, user.id, body.id);
       }
 
       const inserted = (await sql`
@@ -171,11 +174,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         SELECT ${id}, ${user.id}, ${title}, ${nodes}, ${edges}, NOW(), NOW()
         WHERE (SELECT COUNT(*) FROM "BranchingTree" WHERE user_id = ${user.id}) < ${DATA_LIMITS.workflowsPerUser}
         ON CONFLICT (id) DO NOTHING
-        RETURNING id
-      `) as Array<{ id: string }>;
+        RETURNING id, updated_at::text AS version_ts
+      `) as Array<{ id: string; version_ts: string }>;
       if (inserted.length > 0) {
-        await snapshotVersion(sql, user.id, id, title, nodes, edges); // version history; never fails the save
-        return res.status(200).json({ id, title, success: true });
+        return answer(id, title, inserted[0].version_ts, await snapshotVersion(sql, user.id, id, title, nodes, edges));
       }
 
       // Nothing written: either the user is at the limit, or a parallel save of the same workflow just created it
@@ -187,6 +189,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
       return res.status(409).json({ error: 'This workflow id is already in use', code: 'WORKFLOW_ID_CONFLICT' });
     } catch (err: any) {
+      if (base && isInvalidDate(err)) return sendInvalidBase(res);
       // The database's own limits (migration 0003) refused the row
       const limitKind = dbLimitKind(err);
       if (limitKind === 'row_limit') {

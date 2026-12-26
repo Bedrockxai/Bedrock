@@ -79,6 +79,9 @@ export type ListQuery =
 // "2026-11-02 05:00:00.123456": what Postgres prints for a timestamp
 const CURSOR_TS_RE = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(\.\d{1,6})?$/;
 
+/** The exact time of a row as the database prints it; text in this shape is safe to compare in SQL. */
+export const isDbTimestamp = (value: unknown): value is string => typeof value === 'string' && CURSOR_TS_RE.test(value);
+
 /** An opaque token for "continue after this row". */
 export function encodeCursor(ts: string, id: string): string {
   return Buffer.from(JSON.stringify([ts, id]), 'utf8').toString('base64url');

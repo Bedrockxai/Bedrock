@@ -14,6 +14,7 @@ import {
   buildGenerateSystemPrompt, buildGeneratedWorkflow, describeGraphForAi, EXPLAIN_SYSTEM_PROMPT, parseAiJsonObject, readExplanation, WORKFLOW_AI_LIMITS,
 } from './workflowAi.js';
 import { executeAiCompletion } from './ai.js';
+import { readTree, saveTree, sendSaveConflict, versionFields } from './workflowSave.js';
 import { recordRefusal, sendNeedsDetailError } from './ideaGate.js';
 import { checkPromptInjection, releaseQuota, reserveQuota, sanitizeAndDelimitPrompt, sendQuotaDenied } from './security.js';
 import { aiDeadlineFrom, clientAbortSignal, failureOutcome, getRequestId, isPaidUser, logAiRequest, sendAiFailure } from './aiHttp.js';
@@ -25,6 +26,8 @@ export type WorkflowAction = (typeof WORKFLOW_ACTIONS)[number];
 
 /** Versions kept per workflow; older ones are removed when a new one is saved. */
 export const VERSIONS_KEPT = 20;
+/** Tries to store a version when another save took its number. */
+const VERSION_ATTEMPTS = 3;
 /** Run history kept per account. */
 export const RUN_HISTORY_DAYS = 90;
 
@@ -93,9 +96,8 @@ function readGraphBody(body: Record<string, unknown>): { nodes: any[]; edges: an
  * only the newest 20. Never throws: version history must never make a save fail.
  */
 export async function snapshotVersion(sql: Sql, userId: string, workflowId: string, title: string, nodesJson: string, edgesJson: string): Promise<boolean> {
-  try {
-    const nodeCount = graphStats(readJsonArray(nodesJson), 'ultimate').nodeCount;
-    await sql`
+  const insert = (nodeCount: number) =>
+    sql`
       WITH latest AS (
         SELECT COALESCE(MAX(version), 0) AS v FROM "WorkflowVersion" WHERE workflow_id = ${workflowId}
       )
@@ -106,18 +108,33 @@ export async function snapshotVersion(sql: Sql, userId: string, workflowId: stri
         SELECT 1 FROM "WorkflowVersion" w
         WHERE w.workflow_id = ${workflowId} AND w.version = latest.v AND w.title = ${title} AND w.nodes = ${nodesJson} AND w.edges = ${edgesJson}
       )
-      ON CONFLICT DO NOTHING
     `;
+  try {
+    const nodeCount = graphStats(readJsonArray(nodesJson), 'ultimate').nodeCount;
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await insert(nodeCount);
+        break;
+      } catch (err) {
+        // Two saves at the same instant took the same number: the statement reads the new highest one each time
+        if ((err as { code?: unknown } | null)?.code !== '23505' || attempt === VERSION_ATTEMPTS) throw err;
+      }
+    }
+  } catch (err) {
+    if (!isFeatureMissing(err)) console.error('[Workflows] version snapshot failed:', (err as Error)?.message || err);
+    return false;
+  }
+  try {
     await sql`
       DELETE FROM "WorkflowVersion"
       WHERE workflow_id = ${workflowId} AND user_id = ${userId}
         AND version <= (SELECT MAX(version) - ${VERSIONS_KEPT}::int FROM "WorkflowVersion" WHERE workflow_id = ${workflowId})
     `;
-    return true;
   } catch (err) {
-    if (!isFeatureMissing(err)) console.error('[Workflows] version snapshot failed:', (err as Error)?.message || err);
-    return false;
+    // The version itself is kept; the next save cleans up
+    console.error('[Workflows] removing old versions failed:', (err as Error)?.message || err);
   }
+  return true;
 }
 
 // ---- Public: GET /api/workflows/shared?token= --------------------------------------------------------------
@@ -211,15 +228,20 @@ export async function handleWorkflowAction(action: string, req: VercelRequest, r
           SELECT title, nodes, edges FROM "WorkflowVersion" WHERE workflow_id = ${id} AND user_id = ${user.id} AND version = ${version} LIMIT 1
         `) as Array<{ title: string; nodes: string; edges: string }>;
         if (!target) return res.status(404).json({ error: 'Version not found', code: 'VERSION_NOT_FOUND', message: 'That version is no longer kept.' });
-        const [current] = (await sql`SELECT title, nodes, edges FROM "BranchingTree" WHERE id = ${id} AND user_id = ${user.id} LIMIT 1`) as Array<{ title: string; nodes: string; edges: string }>;
-        // Keep what is there now, so a restore can itself be undone
-        if (current) await snapshotVersion(sql, user.id, id, current.title, current.nodes, current.edges);
-        await sql`
-          UPDATE "BranchingTree" SET title = ${target.title}, nodes = ${target.nodes}, edges = ${target.edges}, updated_at = NOW()
-          WHERE id = ${id} AND user_id = ${user.id}
-        `;
-        await snapshotVersion(sql, user.id, id, target.title, target.nodes, target.edges);
-        return res.status(200).json({ id, title: target.title, nodes: readJsonArray(target.nodes), edges: readJsonArray(target.edges), restoredVersion: version });
+        const current = await readTree(sql, user.id, id);
+        if (!current) return sendWorkflowNotFound(res);
+        // Keep what is there now, so a restore can itself be undone. If that fails, nothing may be overwritten.
+        if (!(await snapshotVersion(sql, user.id, id, current.title, current.nodes, current.edges))) {
+          return res.status(503).json({ error: 'Could not keep the current version', code: 'VERSION_NOT_SAVED', message: 'The current version could not be kept, so nothing was restored. Please try again.' });
+        }
+        // Only when nobody saved since it was read above
+        const saved = await saveTree(sql, user.id, id, target, current.version_ts);
+        if (!saved) return await sendSaveConflict(res, sql, user.id, id);
+        const versionSaved = await snapshotVersion(sql, user.id, id, target.title, target.nodes, target.edges);
+        return res.status(200).json({
+          id, title: target.title, nodes: readJsonArray(target.nodes), edges: readJsonArray(target.edges), restoredVersion: version,
+          ...versionFields(saved.version_ts), ...(versionSaved ? {} : { versionSaved }),
+        });
       } catch (err) {
         { const mapped = sendMappedDbError(res, err); if (mapped) return mapped; }
         return sendDbFailure(res, '[Workflows] restore error:', 'Failed to restore version', err);

@@ -217,7 +217,7 @@ describe('paged lists: GET /api/prompts and GET /api/workflows', () => {
 
       expect(Array.isArray(res.body)).toBe(true);
       expect(res.body[0]).toMatchObject({ id: 'w2', name: 'workflow 2', title: 'workflow 2', nodes: [{ id: 'n1' }], edges: [] });
-      expect(lastQuery().text).toBe('SELECT * FROM "BranchingTree" WHERE user_id = $ ORDER BY updated_at DESC');
+      expect(lastQuery().text).toBe('SELECT *, updated_at::text AS cursor_ts FROM "BranchingTree" WHERE user_id = $ ORDER BY updated_at DESC');
     });
 
     it('pages like prompts do, with the cursor on the last shown row', async () => {

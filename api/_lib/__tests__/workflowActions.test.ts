@@ -180,13 +180,15 @@ describe('signed-in actions', () => {
     h.state.responder = (t) => {
       if (t.startsWith('SELECT id FROM "BranchingTree"')) return [{ id: 'wf1' }];
       if (t.startsWith('SELECT title, nodes, edges FROM "WorkflowVersion"')) return [{ title: 'Old', nodes: '[{"id":"x"}]', edges: '[]' }];
-      if (t.startsWith('SELECT title, nodes, edges FROM "BranchingTree"')) return [{ title: 'Now', nodes: '[]', edges: '[]' }];
+      if (t.startsWith('SELECT id, title, nodes, edges, to_char')) return [{ id: 'wf1', title: 'Now', nodes: '[]', edges: '[]', version_ts: '2026-12-26 05:00:00.123456' }];
+      if (t.startsWith('UPDATE "BranchingTree"')) return [{ id: 'wf1', version_ts: '2026-12-26 05:00:01.000001' }];
       return [];
     };
     const res = mockRes();
     await workflows(mockReq('POST', { action: 'restore' }, { id: 'wf1', version: 2 }), res);
     expect(res.statusCode).toBe(200);
-    expect(res.body).toMatchObject({ id: 'wf1', title: 'Old', nodes: [{ id: 'x' }], restoredVersion: 2 });
+    expect(res.body).toMatchObject({ id: 'wf1', title: 'Old', nodes: [{ id: 'x' }], restoredVersion: 2, baseUpdatedAt: '2026-12-26 05:00:01.000001' });
+    expect(h.state.calls.find((c) => c.text.startsWith('UPDATE "BranchingTree"'))!.values).toContain('2026-12-26 05:00:00.123456');
     const order = texts().map((t) => t.split(' ').slice(0, 3).join(' '));
     const firstSnapshot = order.findIndex((t) => t.startsWith('WITH latest'));
     const update = order.findIndex((t) => t.startsWith('UPDATE "BranchingTree"'));
@@ -301,6 +303,37 @@ describe('saving keeps a version, and never fails because of it', () => {
     expect(res.statusCode).toBe(200);
     expect(texts().some((t) => t.startsWith('WITH latest AS') && t.includes('INSERT INTO "WorkflowVersion"'))).toBe(true);
     expect(texts().some((t) => t.startsWith('DELETE FROM "WorkflowVersion"'))).toBe(true);
+  });
+
+  it('a number taken by another save is tried again, up to 3 times; then the save says that no version was kept', async () => {
+    for (const [taken, inserts, saved] of [[1, 2, true], [2, 3, true], [3, 3, false]] as const) {
+      let tries = 0;
+      h.state.calls = [];
+      h.state.responder = (t) => {
+        if (t.startsWith('UPDATE "BranchingTree"')) return [{ id: 'wf1', version_ts: '2026-12-26 05:00:01' }];
+        if (t.startsWith('WITH latest') && tries++ < taken) throw Object.assign(new Error('duplicate key'), { code: '23505' });
+        return [];
+      };
+      const res = mockRes();
+      await workflows(mockReq('POST', {}, { id: 'wf1', title: 'x', nodes: [], edges: [] }), res);
+      expect(res.statusCode).toBe(200);
+      expect(tries).toBe(inserts);
+      expect(res.body.versionSaved).toBe(saved ? undefined : false);
+    }
+  });
+
+  it('a restore changes nothing when the current state could not be kept', async () => {
+    h.state.responder = (t) => {
+      if (t.startsWith('SELECT id FROM')) return [{ id: 'wf1' }];
+      if (t.startsWith('SELECT title, nodes, edges FROM "WorkflowVersion"')) return [{ title: 'Old', nodes: '[]', edges: '[]' }];
+      if (t.startsWith('SELECT id, title')) return [{ id: 'wf1', title: 'Now', nodes: '[]', edges: '[]', version_ts: '2026-12-26 05:00:00' }];
+      if (t.startsWith('WITH latest')) throw new Error('disk full');
+      return [];
+    };
+    const res = mockRes();
+    await workflows(mockReq('POST', { action: 'restore' }, { id: 'wf1', version: 2 }), res);
+    expect([res.statusCode, res.body.code]).toEqual([503, 'VERSION_NOT_SAVED']);
+    expect(texts().some((t) => t.startsWith('UPDATE'))).toBe(false);
   });
 
   it('a missing version table does not break the save', async () => {

@@ -11,6 +11,9 @@
 import { Resend } from 'resend';
 import nodemailer, { type Transporter } from 'nodemailer';
 
+/** Resend usually answers in under a second. Its client has no time limit of its own. */
+export const EMAIL_TIMEOUT_MS = 10_000;
+
 let resendInstance: Resend | null = null;
 let gmailTransporter: Transporter | null = null;
 
@@ -35,6 +38,10 @@ function getGmailFallback(): Transporter | null {
     gmailTransporter = nodemailer.createTransport({
       service: 'gmail',
       auth: { user, pass },
+      // Without these a silent mail server would hold the request for minutes
+      connectionTimeout: EMAIL_TIMEOUT_MS,
+      greetingTimeout: EMAIL_TIMEOUT_MS,
+      socketTimeout: EMAIL_TIMEOUT_MS,
     });
   }
   return gmailTransporter;
@@ -54,10 +61,13 @@ export interface SendEmailResult {
   messageId?: string;
   provider: 'resend' | 'gmail' | 'none';
   error?: string;
+  /** Resend got the email but did not answer in time: it may still arrive, so it must not be sent again */
+  uncertain?: true;
 }
 
 /**
- * Dispatches an email via Resend (primary) with Gmail SMTP as fallback.
+ * Dispatches an email via Resend (primary) with Gmail SMTP as fallback. The fallback is for a clear "no" from Resend: after a
+ * time limit nobody knows whether the email was sent, and a second copy is worse than one that is late.
  */
 export async function sendBedrockEmail(options: SendEmailOptions): Promise<SendEmailResult> {
   const {
@@ -71,8 +81,9 @@ export async function sendBedrockEmail(options: SendEmailOptions): Promise<SendE
 
   const resend = getResendClient();
   if (resend) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      const { data, error } = await resend.emails.send({
+      const sending = resend.emails.send({
         from,
         to,
         replyTo,
@@ -80,6 +91,13 @@ export async function sendBedrockEmail(options: SendEmailOptions): Promise<SendE
         html,
         text: text || html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(),
       });
+      const answer = await Promise.race([sending, new Promise<'timeout'>((resolve) => { timer = setTimeout(() => resolve('timeout'), EMAIL_TIMEOUT_MS); })]);
+      if (answer === 'timeout') {
+        sending.catch(() => undefined); // a late failure must not become an unhandled error
+        console.error(`[Email] Resend did not answer within ${EMAIL_TIMEOUT_MS} ms; not sent again.`);
+        return { success: false, provider: 'resend', uncertain: true, error: 'The email service did not answer in time' };
+      }
+      const { data, error } = answer;
 
       if (!error && data?.id) {
         return { success: true, messageId: data.id, provider: 'resend' };
@@ -89,6 +107,8 @@ export async function sendBedrockEmail(options: SendEmailOptions): Promise<SendE
       }
     } catch (err: any) {
       console.error('[Email] Resend exception:', err?.message || err);
+    } finally {
+      clearTimeout(timer);
     }
   }
 

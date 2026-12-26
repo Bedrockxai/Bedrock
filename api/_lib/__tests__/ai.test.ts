@@ -841,6 +841,38 @@ describe('AI core Phase 2', () => {
     });
   });
 
+  describe('a request that Gemini refuses', () => {
+    const urls = () => fetchMock.mock.calls.map(([url]) => String(url)).filter((url) => url.includes('googleapis'));
+    beforeEach(() => {
+      vi.stubEnv('GROQ_API_KEY', '');
+      vi.stubEnv('GEMINI_API_KEY', 'refuse-key-a, refuse-key-b, refuse-key-c');
+      vi.stubEnv('OPENROUTER_API_KEY', '');
+    });
+
+    it.each([400, 413, 422])('%i: each Gemini model of the pool is asked once, not every model with every key', async (status) => {
+      fetchMock.mockResolvedValue(errBody(status, 'the request is too long'));
+      await expect(executeAiCompletion('p', 's')).rejects.toBeInstanceOf(AiCompletionError);
+      // gemini-flash and gemini-flash-lite are two providers of the pool: one call each (it was up to 9 each)
+      expect(urls()).toHaveLength(2);
+      expect(recordProviderFailure).not.toHaveBeenCalled();
+    });
+
+    it('another provider still gets the request', async () => {
+      vi.stubEnv('OPENROUTER_API_KEY', 'refuse-or');
+      fetchMock.mockImplementation(async (url: string) => (url.includes('googleapis') ? errBody(400, 'not for me') : chatBody('fine')));
+      expect((await executeAiCompletion('p', 's')).text).toBe('fine');
+      expect(urls().length).toBeLessThanOrEqual(2);
+    });
+
+    it('a 400 about the KEY goes on with the next key', async () => {
+      const wrongKey = JSON.stringify({ error: { code: 400, message: 'API key not valid. Please pass a valid API key.', details: [{ reason: 'API_KEY_INVALID' }] } });
+      vi.stubEnv('GEMINI_API_KEY', 'wrong-key-a, good-key-b');
+      fetchMock.mockImplementation(async (_url: string, init: any) => (init.headers['x-goog-api-key'] === 'wrong-key-a' ? errBody(400, wrongKey) : geminiBody('answer')));
+      expect((await executeAiCompletion('p', 's')).text).toBe('answer');
+      expect(fetchMock.mock.calls.map(([, init]) => init.headers['x-goog-api-key'])).toEqual(['wrong-key-a', 'good-key-b']);
+    });
+  });
+
   describe('multi-key pooling and failover', () => {
     it('parses comma-separated and numbered keys into provider key pool', async () => {
       const { getApiKeysForProvider } = await import('../ai.js');

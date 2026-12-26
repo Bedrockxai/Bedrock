@@ -707,8 +707,10 @@ async function callGemini(
         if (!res.ok) {
           const err = await res.text();
           const retryAfter = providerRetryAfterSeconds(res, err);
-          lastError = new ProviderHttpError(`Gemini API returned ${res.status}: ${clip(err)}`, res.status, retryAfter);
-          if (res.status === 429 || KEY_LEVEL_STATUSES.has(res.status)) {
+          // Google answers 400 for a wrong key too; that is about the key, not about this text
+          const status = res.status === 400 && /API_KEY_INVALID|API key (?:not valid|expired)/i.test(err) ? 401 : res.status;
+          lastError = new ProviderHttpError(`Gemini API returned ${res.status}: ${clip(err)}`, status, retryAfter);
+          if (status === 429 || KEY_LEVEL_STATUSES.has(status)) {
             recordKeyCooldown(key, (retryAfter || 60) * 1000);
             console.warn(`[Gemini Key Pool] Key ending in ...${key.slice(-4)} failed with status ${res.status}. Rotating to next key in pool...`);
             keyFailedWithQuota = true;
@@ -734,6 +736,8 @@ async function callGemini(
         // Another model or key would start the answer again behind the text already passed on (the client then saw
         // half of one answer followed by a whole second one, reported as a success)
         if (tokensPassedOn) throw Object.assign(e, { servedModel: m });
+        // This text was refused: every other Gemini model and key would refuse it again. Another provider may take it.
+        if (e instanceof ProviderHttpError && CLIENT_CAUSED_STATUSES.has(e.status)) throw e;
       } finally {
         clearTimeout(timeoutId);
         unlink();

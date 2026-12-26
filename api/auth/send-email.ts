@@ -254,5 +254,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(200).json({ success: true, messageId: result.messageId, provider: result.provider });
   }
 
+  // Accepted, result unknown. Not an error: the website sends the request again after one, and that would be a second copy
+  if (result.uncertain) {
+    return res.status(202).json({ success: true, pending: true, provider: result.provider });
+  }
+
   return res.status(500).json({ error: result.error || 'Failed to send email notification' });
 }

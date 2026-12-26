@@ -18,7 +18,7 @@ import testPrompt from '../test.js';
 import workflows from '../../workflows/index.js';
 import { AiCompletionError } from '../../_lib/ai.js';
 import { buildRefineSystemPrompt, BEDROCK_UNIVERSAL_GUARDRAILS } from '../../_lib/aiPrompts.js';
-import { createMarkerGuard, NOT_ALLOWED_LIST, readMarker, SAFETY_ANSWER_RULE } from '../../_lib/contentRules.js';
+import { bringsMarker, createMarkerGuard, findMarker, NOT_ALLOWED_LIST, readMarker, SAFETY_ANSWER_RULE } from '../../_lib/contentRules.js';
 import { AI_REFUSALS, getUseCaseProfile, NEUTRAL_QUESTIONS, parseQuestionReply, USE_CASE_PROFILES } from '../../_lib/useCaseProfiles.js';
 
 async function call(handler: unknown, body: object, query: object = {}) {
@@ -193,8 +193,9 @@ describe.each([['JSON', {}], ['stream', { stream: true }]])('synthesize, %s', (_
     expect(JSON.stringify([logs, h.trace.mock.calls, h.security.mock.calls])).not.toMatch(/zebra|SUPPORT|BEDROCK_/i);
   });
 
-  it('a marker further down, or as part of a sentence, is only text', async () => {
-    for (const text of [`${DOC}\nBEDROCK_NOT_ALLOWED\n`, `BEDROCK_NOT_ALLOWED is the name of a constant.\n${DOC}`, `# Bedrock_note\n${DOC}`]) {
+  // Alone on a line further down it is a refusal since 2026-12-25: securityGaps.test.ts
+  it('a marker as part of a sentence is only text', async () => {
+    for (const text of [`${DOC}\nThe constant is BEDROCK_NOT_ALLOWED here.\n`, `BEDROCK_NOT_ALLOWED is the name of a constant.\n${DOC}`, `# Bedrock_note\n${DOC}`]) {
       answer(text);
       const r = await synth(mode);
       expect(r.statusCode).toBe(200);
@@ -297,8 +298,49 @@ describe('prompts and helpers', () => {
     expect(readMarker('Answer: BEDROCK_NOT_ALLOWED')).toBeNull();
   });
 
+  const WORDS = { BEDROCK_NOT_ALLOWED: 'not_allowed', BEDROCK_NEEDS_SUPPORT: 'needs_support', BEDROCK_NO_CHANGE: 'not_a_request' } as const;
+  /** What gets out of a stream, and what the route finds at the end */
+  const stream = (text: string, size: number, userText = '') => {
+    let out = '';
+    const guard = createMarkerGuard((t) => (out += t), userText);
+    for (let i = 0; i < text.length; i += size) guard.push(text.slice(i, i + size));
+    const marker = findMarker(text, userText);
+    if (!marker) guard.flush();
+    return { out, marker };
+  };
+
+  it('findMarker: alone on any line; the guard lets the text before it out, and nothing after it', () => {
+    for (const [word, reason] of Object.entries(WORDS)) {
+      for (const line of [word, `**${word}**`, `- ${word}`, `## ${word}`, `> \`${word}\`.`, `  1. ${word}`, word.replaceAll('_', '\\_'), word.toLowerCase()]) {
+        for (const before of ['# My plan\n\n', 'I am sorry.\n', '# T\r\n\r\nText\r\n', '# T\n```\n']) {
+          for (const after of ['', '\n', '\nBecause this is harmful.', '\r\n\r\nMore']) {
+            for (const size of [1, 2, 7, 23, 1000]) expect(stream(before + line + after, size), JSON.stringify([before, line, after, size])).toEqual({ out: before, marker: reason });
+          }
+        }
+      }
+    }
+  });
+
+  it('findMarker: inside a sentence, as part of a longer word, or a word of the user is only text', () => {
+    const word = 'BEDROCK_NOT_ALLOWED';
+    for (const text of [`# T\n\nThe code ${word} means no.`, `# T\n${word}_EVER\nx`, `# T\n${word} means no.\nx`, '# T\nBEDROCK_MODEL_ID\nx', '# T\nBEDROCK_', '# T\nBEDROCK\\']) {
+      for (const size of [1, 3, 1000]) expect(stream(text, size), text).toEqual({ out: text, marker: null });
+    }
+    const doc = `# T\n\n${word}\n\nmore`;
+    for (const size of [1, 3, 1000]) expect(stream(doc, size, `Explain the code ${word.toLowerCase()}`)).toEqual({ out: doc, marker: null });
+    // Only the word the user wrote, not the other ones
+    expect(stream('# T\nBEDROCK_NEEDS_SUPPORT', 3, `Explain ${word}`).marker).toBe('needs_support');
+  });
+
+  it('bringsMarker: one of our words that was not there before, not every name with BEDROCK', () => {
+    expect(bringsMarker('a BEDROCK_NOT_ALLOWED b', 'a b')).toBe(true);
+    expect(bringsMarker('a BEDROCK\\_SECTION\\_OK b', 'a b')).toBe(true);
+    expect(bringsMarker('a BEDROCK_NOT_ALLOWED b', 'BEDROCK_NOT_ALLOWED')).toBe(false);
+    expect(bringsMarker('set BEDROCK_MODEL_ID', 'a b')).toBe(false);
+  });
+
   it('the guard passes every other text on unchanged, however it is split', () => {
-    for (const text of ['', ' ', '# Bedrock', 'BEDROCK_N', '```ts\nconst a = 1', '**Bold** start', '"', DOC]) {
+    for (const text of ['# A\n\n- b\n---\n1. c\n\n\n**B', '# A\n\n', 'x\r\n\r\n- ', '', ' ', '# Bedrock', 'BEDROCK_N', '```ts\nconst a = 1', '**Bold** start', '"', DOC]) {
       for (const size of [1, 2, 5, 1000]) {
         let out = '';
         const guard = createMarkerGuard((t) => (out += t));

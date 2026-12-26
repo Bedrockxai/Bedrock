@@ -1,4 +1,4 @@
-import { NOT_ALLOWED_LIMITS, NOT_ALLOWED_LIST, readMarker, SAFETY_ANSWER_RULE } from './contentRules.js';
+import { bringsMarker, NOT_ALLOWED_LIMITS, NOT_ALLOWED_LIST, readMarker, SAFETY_ANSWER_RULE } from './contentRules.js';
 import { findSection, hasOpenCodeBlock, headingText, headingWords, insertSection, replaceSection, splitSections } from './documentSections.js';
 import { sanitizeAndDelimitPrompt } from './security.js';
 import { getUseCaseProfile, roleKey } from './useCaseProfiles.js';
@@ -157,7 +157,7 @@ export function acceptSection(document: string, heading: string, section: string
     const oldText = document.slice(old.start, old.end).trim();
     if (oldText.length > LONG_SECTION_CHARS && section.length < oldText.length * MIN_KEPT_SHARE) return null;
   }
-  if (/BEDROCK_[A-Z]+_[A-Z]+/.test(section) && !/BEDROCK_[A-Z]+_[A-Z]+/.test(document)) return null;
+  if (bringsMarker(section, document)) return null;
   const changed = old ? replaceSection(document, heading, section) : insertSection(document, section, templateSections(targetType).map((t) => t.heading));
   if (!changed || findFaults(changed).length >= findFaults(document).length) return null;
   return changed;
@@ -275,7 +275,7 @@ async function rewriteDocument(input: ImproveInput, faults: DocumentFault[], dea
   const text = sanitizePromptOutput(answer.text);
   const after = findFaults(text);
   const better =
-    !answer.truncated && !readMarker(answer.text) && !hasOpenCodeBlock(text) && !isBroken(text, idea, targetType) &&
+    !answer.truncated && !readMarker(answer.text) && !bringsMarker(answer.text, document) && !hasOpenCodeBlock(text) && !isBroken(text, idea, targetType) &&
     after.length <= faults.length && validateSynthesisOutput(text, targetType, idea).issues.length < validation.issues.length;
   console.log(`[Quality] New document: ${better ? 'used' : 'not used'}`);
   return better ? { document: text, improved: true, faults: after, model: answer.model, usage: answer.usage } : { document, improved: false, faults, usage: answer.usage, ...(isBroken(document, idea, targetType) ? { broken: true } : {}) };

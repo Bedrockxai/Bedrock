@@ -4,6 +4,7 @@ import { buildRefineSystemPrompt, REFINE_SECTION_RULE } from '../aiPrompts.js';
 import { buildDocumentPrompt, DEPTHS } from '../depth.js';
 import { buildSectionRepair } from '../documentRepair.js';
 import { PROMPT_VERSION } from '../promptVersion.js';
+import { CORE_VERIFIED_FACTS } from '../ragGrounding.js';
 import { ALWAYS_ASK_RULE, FORCED_REQUEST_RULE, UNDERSTANDING_RULE } from '../questionPrompts.js';
 import { USE_CASE_PROFILES } from '../useCaseProfiles.js';
 
@@ -12,7 +13,8 @@ import { USE_CASE_PROFILES } from '../useCaseProfiles.js';
  * add a line here. Changing the hash of a version that is already live mixes the ratings of two different prompts.
  */
 const HASHES: Record<string, string> = {
-  '2026-12-a': '9553097e1872e755',
+  '2026-12-a': '9553097e1872e755', // before the verified facts were part of the hash
+  '2026-12-b': '412a7650cb2792b2',
 };
 
 it('a changed prompt text has a new version', () => {
@@ -23,6 +25,8 @@ it('a changed prompt text has a new version', () => {
     ...profiles.map((p) => buildRefineSystemPrompt(p.id)),
     buildRefineSystemPrompt(null),
     REFINE_SECTION_RULE,
+    // The facts go into the prompt too. Their check date and basis do not.
+    ...Object.values(CORE_VERIFIED_FACTS).flatMap((entry) => entry.facts),
     UNDERSTANDING_RULE,
     FORCED_REQUEST_RULE,
     ALWAYS_ASK_RULE,

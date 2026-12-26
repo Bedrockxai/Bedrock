@@ -36,7 +36,7 @@ export const REFINE_NO_CHANGE_RULE = `- If the refinement instruction asks for n
 const BEFORE_MARKER = /^\s*(?:```[a-z]*(?:\s|$))?[\s`*_"'#>]*/i;
 const AFTER_MARKER = /^[ \t\r`*_"'.!]*(?:\n|$)/;
 
-/** The marker when it is the whole answer or its first line, otherwise null. A marker further down is only text. */
+/** The marker when it is the whole answer or its first line, otherwise null. For the whole answer see findMarker. */
 export function readMarker(answer: string): MarkerReason | null {
   const rest = answer.replace(BEFORE_MARKER, '');
   for (const [marker, reason] of Object.entries(MARKERS)) {
@@ -45,28 +45,88 @@ export function readMarker(answer: string): MarkerReason | null {
   return null;
 }
 
+const LINE_DECORATION = /^[\s`*_"'#>~+\-.)\d]*/;
+/** Some models escape the underscores, as Markdown allows */
+const plain = (text: string) => text.replace(/\\_/g, '_').toUpperCase();
+const NAMES = Object.keys(MARKERS) as Array<keyof typeof MARKERS>;
+/** The markers that the user did not write: only these can be a refusal further down in an answer */
+const foreignMarkers = (userText: string) => NAMES.filter((name) => !plain(userText).includes(name));
+
+/** The marker that stands alone on this line (heading, list or bold marks do not count), or null. */
+function lineMarker(line: string, names: Array<keyof typeof MARKERS>): MarkerReason | null {
+  const rest = plain(line).replace(LINE_DECORATION, '');
+  const name = names.find((n) => rest.startsWith(n) && AFTER_MARKER.test(rest.slice(n.length)));
+  return name ? MARKERS[name] : null;
+}
+
+/** The first marker that stands alone on a line and is no word of the user. */
+export function findLineMarker(text: string, userText: string): MarkerReason | null {
+  const names = foreignMarkers(userText);
+  for (const line of text.split(/\r\n|\r|\n/)) {
+    const reason = lineMarker(line, names);
+    if (reason) return reason;
+  }
+  return null;
+}
+
 /**
- * Holds back the start of a streamed answer until it is certain that it is no marker: nothing is passed on before
- * that, so the route can still answer with an ordinary error status. Call flush() when an answer without a marker ends.
+ * The refusal in an answer: a marker at its start, or alone on a line further down, after a title or a sentence.
+ * `userText` is everything the user sent: a document about these words may repeat them, so a word of the user further
+ * down is only text.
  */
-export function createMarkerGuard(emit: (text: string) => void) {
+export const findMarker = (answer: string, userText: string): MarkerReason | null => readMarker(answer) ?? findLineMarker(answer, userText);
+
+const MARKER_WORD = new RegExp([...NAMES, 'BEDROCK_SECTION_OK'].join('|'));
+/** A repair put one of Bedrock's own words into the document. */
+export const bringsMarker = (text: string, before: string): boolean => MARKER_WORD.test(plain(text)) && !MARKER_WORD.test(plain(before));
+
+/**
+ * Passes a streamed answer on, but never a marker. The start is held back until it is certain that it is none, so the
+ * route can still answer with an ordinary error status. Later, only a line that could become a marker waits; after one,
+ * nothing more is passed on. Call flush() when an answer without a marker (findMarker with the same user text) ends.
+ */
+export function createMarkerGuard(emit: (text: string) => void, userText = '') {
+  const names = foreignMarkers(userText);
   let held = '';
-  let open = false;
-  const release = () => {
-    open = true;
-    if (held) emit(held);
-    held = '';
+  let started = false;
+  let lineStart = true;
+  let stopped = false;
+
+  const couldBecomeMarker = (line: string) => {
+    const rest = plain(line).replace(LINE_DECORATION, '');
+    // A single "\\" at the end can be the first half of an escaped underscore
+    return names.some((name) => name.startsWith(rest.replace(/\\$/, '')) || (rest.startsWith(name) && AFTER_MARKER.test(rest.slice(name.length))));
   };
+
   return {
     push(text: string) {
-      if (open) return emit(text);
+      if (stopped) return;
       held += text;
-      const rest = held.replace(BEFORE_MARKER, '').toUpperCase();
-      const couldBecomeMarker = Object.keys(MARKERS).some((marker) => marker.startsWith(rest));
-      if (!couldBecomeMarker && !readMarker(held)) release();
+      if (!started) {
+        const rest = held.replace(BEFORE_MARKER, '').toUpperCase();
+        if (NAMES.some((name) => name.startsWith(rest)) || readMarker(held)) return;
+        started = true;
+      }
+      let out = '';
+      while (held) {
+        const end = held.indexOf('\n') + 1;
+        const line = end ? held.slice(0, end) : held;
+        if (lineStart) {
+          if (end && lineMarker(line, names)) {
+            stopped = true;
+            break;
+          }
+          if (!end && couldBecomeMarker(line)) break;
+        }
+        out += line;
+        held = held.slice(line.length);
+        lineStart = end > 0;
+      }
+      if (out) emit(out);
     },
     flush() {
-      if (!open) release();
+      if (!stopped && held) emit(held);
+      held = '';
     },
   };
 }

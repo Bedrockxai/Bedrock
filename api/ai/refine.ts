@@ -24,7 +24,7 @@ import { changedSections, findNamedSection, findSection, replaceSection } from '
 import { inferRoleFromDocument, stripInternalChecklist } from '../_lib/validation.js';
 import { roleKey } from '../_lib/useCaseProfiles.js';
 import { INSTRUCTION_MESSAGE, recordRefusal, rejectedIdea, sendNeedsDetailError } from '../_lib/ideaGate.js';
-import { readMarker, type MarkerReason } from '../_lib/contentRules.js';
+import { findLineMarker, findMarker, readMarker, type MarkerReason } from '../_lib/contentRules.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') {
@@ -64,6 +64,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     [currentPrompt, INPUT_LIMITS.currentPrompt, 'currentPrompt'],
     [instruction, INPUT_LIMITS.instruction, 'instruction'],
     [(sectionField as { value: string }).value, INPUT_LIMITS.sectionHeading, 'section'],
+    [targetType, INPUT_LIMITS.targetType, 'targetType'],
   ]);
   if (limitError) {
     return res.status(400).json({ error: limitError });
@@ -104,7 +105,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       signal: clientAbortSignal(res),
     });
     answered = true;
-    const marker = readMarker(text);
+    const marker = findMarker(text, payload);
     if (marker) return refuse(marker, model, usage);
     // A rewrite cut off at the output limit would replace the user's prompt with half of one: refuse it instead
     if (truncated) {
@@ -113,9 +114,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       throw cutOff;
     }
     const extracted = extractRefineResult(text, section ? '' : currentPrompt, instruction);
-    // The marker inside the answer's own tags. Only alone: the user's document may contain these words.
-    const tagged = [extracted.updatedMarkdown, extracted.summary].find((part) => !part.trim().includes('\n') && readMarker(part));
-    if (tagged) return refuse(readMarker(tagged)!, model, usage);
+    // The marker inside the answer's own tags. At the start of a longer text it can be a word of the user's document.
+    for (const part of [extracted.updatedMarkdown, extracted.summary]) {
+      const tagged = part.trim().includes('\n') ? findLineMarker(part, payload) : readMarker(part);
+      if (tagged) return refuse(tagged, model, usage);
+    }
     // Same clean-up as a synthesized document: never hand back Bedrock's internal self-audit checklist
     extracted.updatedMarkdown = stripInternalChecklist(extracted.updatedMarkdown);
     if (section) {

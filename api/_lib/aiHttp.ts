@@ -36,6 +36,10 @@ export function afterResponse(task: Promise<unknown>): void {
 /** Maximum input sizes (characters) accepted by the AI endpoints. */
 export const INPUT_LIMITS = {
   idea: 4_000,
+  /** A name of ours such as "coding-agent" */
+  targetType: 100,
+  /** `questionId` and question `id`; the question step gives out 100 characters at most */
+  questionId: 200,
   answerValue: 1_000,
   answers: 30,
   /** Each line of the corrected "Here is what I understood" (the model writes 200 characters at most) */

@@ -342,15 +342,17 @@ export const EVAL_MODELS = ['groq-gpt-oss-120b', 'gemini-flash', 'groq-gpt-oss-2
 
 /**
  * Approximate public list prices in USD per 1M tokens (input, output), used only to stop the run before it
- * spends more than the budget. ASSUMED from memory, not checked live; free tiers may cost nothing.
+ * spends more than the budget. Groq 120b and Gemini: the highest price found in the providers' documentation on
+ * 2026-12-24, because the documentation disagrees with itself and "-latest" can move to a dearer model. The others
+ * are ASSUMED, not checked. Free tiers may cost nothing.
  */
 export const PRICE_PER_MILLION: Record<string, [number, number]> = {
-  'groq-gpt-oss-120b': [0.15, 0.75],
+  'groq-gpt-oss-120b': [0.33, 0.75],
   'groq-gpt-oss-20b': [0.1, 0.5],
-  'groq-judge': [0.15, 0.75],
-  'gemini-flash': [0.3, 2.5],
-  'gemini-flash-lite': [0.1, 0.4],
+  'groq-judge': [0.33, 0.75],
+  'gemini-flash': [1.5, 7.5],
+  'gemini-flash-lite': [0.3, 2.5],
   'openrouter-gpt4o': [0.15, 0.6],
-  judge: [0.3, 2.5],
+  judge: [1.5, 7.5],
   free: [0, 0],
 };

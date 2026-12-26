@@ -76,7 +76,12 @@ export function needsDetailAnswer(reason: NeedsDetailReason, profileId: UseCaseP
 
 /** Same answer for clients without responseVersion 2, and for the routes that have no question step. */
 export function sendNeedsDetailError(res: VercelResponse, reason: NeedsDetailReason, message: string = REFUSALS[reason].message) {
-  return res.status(422).json({ error: message, code: REFUSALS[reason].code, reason });
+  const refusal = { error: message, code: REFUSALS[reason].code, reason };
+  if (!res.headersSent) return res.status(422).json(refusal);
+  // A stream that already sent text: the clients read an event with `error` as the end, and the code says why
+  res.write(`data: ${JSON.stringify({ ...refusal, message })}\n\n`);
+  res.write('data: [DONE]\n\n');
+  res.end();
 }
 
 /**

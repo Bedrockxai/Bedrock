@@ -103,6 +103,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const limitError = firstLengthError([
     [prompt, INPUT_LIMITS.testPrompt, 'prompt'],
     [rawSystemPrompt, INPUT_LIMITS.testSystemPrompt, 'systemPrompt'],
+    [targetType, INPUT_LIMITS.targetType, 'targetType'],
   ]);
   if (limitError) {
     return res.status(400).json({ error: limitError });

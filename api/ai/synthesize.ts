@@ -29,7 +29,7 @@ import { readAssumptions } from '../_lib/documentSections.js';
 import { checkDocument } from '../_lib/promptChecks.js';
 import { getGroundedFacts } from '../_lib/ragGrounding.js';
 import { recordRefusal, rejectedIdea, sendNeedsDetailError } from '../_lib/ideaGate.js';
-import { createMarkerGuard, readMarker } from '../_lib/contentRules.js';
+import { createMarkerGuard, findMarker } from '../_lib/contentRules.js';
 
 type SynthesisAnswer = { questionId: string; value: string | string[] };
 type SynthesisQuestion = { id: string; questionText: string; options?: string[] };
@@ -115,12 +115,14 @@ function readSynthesisInput(body: Record<string, unknown>):
 /** Returns a message for the first over-long input, or null (checked before any quota is reserved). */
 function findInputLimitError(
   rawIdea: string,
+  targetType: string,
   answers: Array<{ questionId: string; value: string | string[] }>,
   questions: Array<{ id: string; questionText: string }>,
   understanding: Understanding | null
 ): string | null {
   const ideaError = firstLengthError([
     [rawIdea, INPUT_LIMITS.idea, 'rawIdea'],
+    [targetType, INPUT_LIMITS.targetType, 'targetType'],
     ...UNDERSTANDING_FIELDS.map((f): [string | undefined, number, string] => [understanding?.[f] ?? undefined, INPUT_LIMITS.understanding, `understanding.${f}`]),
   ]);
   if (ideaError) return ideaError;
@@ -129,14 +131,14 @@ function findInputLimitError(
     if (answers.length > INPUT_LIMITS.answers) return `answers must contain at most ${INPUT_LIMITS.answers} items`;
     for (const a of answers) {
       const value = Array.isArray(a?.value) ? a.value.join(', ') : a?.value;
-      const error = firstLengthError([[value, INPUT_LIMITS.answerValue, 'Each answer value']]);
+      const error = firstLengthError([[value, INPUT_LIMITS.answerValue, 'Each answer value'], [a?.questionId, INPUT_LIMITS.questionId, 'Each questionId']]);
       if (error) return error;
     }
   }
   if (Array.isArray(questions)) {
     if (questions.length > INPUT_LIMITS.questions) return `questions must contain at most ${INPUT_LIMITS.questions} items`;
     for (const q of questions) {
-      const error = firstLengthError([[q?.questionText, INPUT_LIMITS.questionText, 'Each questionText']]);
+      const error = firstLengthError([[q?.questionText, INPUT_LIMITS.questionText, 'Each questionText'], [q?.id, INPUT_LIMITS.questionId, 'Each question id']]);
       if (error) return error;
     }
   }
@@ -196,7 +198,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(400).json({ error: 'rawIdea is required' });
   }
 
-  const limitError = findInputLimitError(rawIdea, answers, questions, understanding);
+  const limitError = findInputLimitError(rawIdea, targetType, answers, questions, understanding);
   if (limitError) {
     return res.status(400).json({ error: limitError });
   }
@@ -294,7 +296,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }));
   };
   try {
-    const guard = wantsStream ? createMarkerGuard((token) => send({ token })) : null;
+    const guard = wantsStream ? createMarkerGuard((token) => send({ token }), request) : null;
     const { text, model, truncated, stopReason, usage } = await executeAiCompletion(
       userContent,
       systemPrompt,
@@ -304,8 +306,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       { deadlineAt, maxOutputTokens: AI_OUTPUT_BUDGET.synthesize, signal }
     );
     answered = { text, model, usage };
-    const marker = readMarker(text);
-    if (marker && !res.headersSent) return refuse(marker, model, usage);
+    // In a stream, a title or a sentence may already be out: then the refusal is the last event
+    const marker = findMarker(text, request);
+    if (marker) return refuse(marker, model, usage);
     guard?.flush();
 
     // In a stream the user already reads the first document; the last event brings the final one

@@ -68,7 +68,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(400).json({ error: 'ideaText is required' });
   }
 
-  const limitError = firstLengthError([[ideaText, INPUT_LIMITS.idea, 'ideaText']]);
+  const limitError = firstLengthError([[ideaText, INPUT_LIMITS.idea, 'ideaText'], [targetType, INPUT_LIMITS.targetType, 'targetType']]);
   if (limitError) {
     return res.status(400).json({ error: limitError });
   }

@@ -8,6 +8,7 @@ import {
   WRITING_MASTER_PROMPT,
 } from './masterRolePrompts.js';
 import { buildQuestionPrompt, QUESTION_OUTPUT_FORMAT } from './questionPrompts.js';
+import { MIDJOURNEY_RAW, VERSIONS } from './versions.js';
 
 export { QUESTION_OUTPUT_FORMAT };
 
@@ -296,8 +297,8 @@ export const USE_CASE_PROFILES: Record<UseCaseProfileId, UseCaseProfile> = {
         questionText: 'What exact runtime & framework constraints must the coding agent follow?',
         questionType: 'single_select',
         options: [
-          'React 19 / TypeScript 5.5+ / Vite (Strict Mode)',
-          'Next.js 16 App Router + Server Actions + Drizzle ORM',
+          `${VERSIONS.react} / ${VERSIONS.typescript} / Vite (Strict Mode)`,
+          `${VERSIONS.next} App Router + Server Actions + Drizzle ORM`,
           'Node.js / Express / TypeScript REST Backend',
           'Python / FastAPI / Pydantic AI Agents',
           'Mobile (React Native Expo + TypeScript)',
@@ -412,7 +413,7 @@ export const USE_CASE_PROFILES: Record<UseCaseProfileId, UseCaseProfile> = {
         title: 'Cyberpunk Neo-Tokyo Street Ramen Stall at Midnight',
         inputIdea: 'A cozy midnight ramen stall in a rainy futuristic cyberpunk city alleyway with glowing neon signs.',
         clarifyingQuestions: [],
-        synthesizedOutputSnippet: `# Midnight Cyberpunk Ramen Stall - Visual Art Direction Master System\n\n### Master Midjourney Prompt\n\`\`\`text\nCinematic street photography of a cozy weathered wooden ramen stall in Neo-Tokyo alleyway, midnight rain, warm amber paper lanterns, wet reflective asphalt reflecting neon signs, 35mm CineStill 800T, Leica M11 --ar 16:9 --style raw --stylize 250\n\`\`\``,
+        synthesizedOutputSnippet: `# Midnight Cyberpunk Ramen Stall - Visual Art Direction Master System\n\n### Master Midjourney Prompt\n\`\`\`text\nCinematic street photography of a cozy weathered wooden ramen stall in Neo-Tokyo alleyway, midnight rain, warm amber paper lanterns, wet reflective asphalt reflecting neon signs, 35mm CineStill 800T, Leica M11 --ar 16:9 ${MIDJOURNEY_RAW} --stylize 250\n\`\`\``,
       },
     ],
   },
@@ -549,9 +550,9 @@ export const USE_CASE_PROFILES: Record<UseCaseProfileId, UseCaseProfile> = {
     fewShotExamples: [
       {
         title: 'Headless Next.js Storefront SOW',
-        inputIdea: 'Shopify migration to Next.js 16 with headless store.',
+        inputIdea: `Shopify migration to ${VERSIONS.next} with headless store.`,
         clarifyingQuestions: [],
-        synthesizedOutputSnippet: `# Scope of Work (SOW): Headless Next.js 16 Storefront\n\n### Deliverables & Acceptance Criteria\n| Milestone | Deliverable | Criteria |\n|---|---|---|\n| M1 | Next.js 16 Foundation | Full catalog hydration |`,
+        synthesizedOutputSnippet: `# Scope of Work (SOW): Headless ${VERSIONS.next} Storefront\n\n### Deliverables & Acceptance Criteria\n| Milestone | Deliverable | Criteria |\n|---|---|---|\n| M1 | ${VERSIONS.next} Foundation | Full catalog hydration |`,
       },
     ],
   },

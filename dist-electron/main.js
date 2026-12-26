@@ -5,6 +5,7 @@ import path from "node:path";
 import fs from "node:fs";
 import http from "node:http";
 import https from "node:https";
+import { randomInt } from "node:crypto";
 
 // Ensure Windows taskbar groups windows correctly under Bedrock and displays the branded icon
 if (process.platform === "win32") {
@@ -275,7 +276,111 @@ function handleProtocolUrl(rawUrl) {
 	}
 }
 
+// =================== One lasting address for the app's pages ===================
+// The browser keeps settings, privacy switches, history and library per address, and the port is a part of the
+// address. A new port at every start therefore meant empty storage at every start. Each installation now draws one
+// port and keeps it. It is drawn and not the same for everyone, so a website cannot simply knock at a known port.
+// The range lies below the ports that Windows, macOS and Linux hand out by themselves, and has none that Chromium blocks.
+const APP_PORT_MIN = 20000;
+const APP_PORT_MAX = 32767;
+const APP_PORT_DRAWS = 20;
+// After an update the old version may need a moment to let go of the port
+const APP_PORT_RETRY_MS = 250;
+const APP_PORT_RETRIES = 8;
+
+function appAddressFile() {
+	return path.join(app.getPath("userData"), "app-address.json");
+}
+
+/** The port of this installation, or null on the first start (or when the file cannot be used). */
+function readAppPort() {
+	try {
+		const port = JSON.parse(fs.readFileSync(appAddressFile(), "utf-8"))?.port;
+		return Number.isInteger(port) && port >= APP_PORT_MIN && port <= APP_PORT_MAX ? port : null;
+	} catch {
+		return null;
+	}
+}
+
+function saveAppPort(port) {
+	const file = appAddressFile();
+	try {
+		fs.mkdirSync(path.dirname(file), { recursive: true });
+		// Written next to it and then renamed: a crash in between must not lose the address
+		fs.writeFileSync(`${file}.tmp`, JSON.stringify({ port }), "utf-8");
+		fs.renameSync(`${file}.tmp`, file);
+	} catch (err) {
+		console.warn("[LocalServer] Could not keep the app's address:", err?.message);
+	}
+}
+
+/** Loopback only: other devices on the same network cannot reach this server. */
+function listenOn(server, port) {
+	return new Promise((resolve, reject) => {
+		const failed = (err) => reject(err);
+		server.once("error", failed);
+		server.listen(port, "127.0.0.1", () => {
+			server.off("error", failed);
+			resolve(server.address().port);
+		});
+	});
+}
+
+/** Told once the window is there. Nothing is deleted: the storage belongs to the address that is taken right now. */
+function tellAddressTaken() {
+	if (!win || win.isDestroyed()) return;
+	dialog.showMessageBox(win, {
+		type: "info",
+		buttons: ["OK"],
+		title: "Bedrock",
+		message: "Your settings and history are not shown right now",
+		detail: "Another program is using the place where Bedrock keeps them on this computer. Nothing was deleted. Close Bedrock, restart your computer and open Bedrock again."
+	})?.catch?.(() => {});
+}
+
+/** Gives the server the address of this installation. Returns the port that it has got. */
+async function takeAppPort(server) {
+	const saved = readAppPort();
+	if (saved === null) {
+		for (let draw = 0; draw < APP_PORT_DRAWS; draw++) {
+			try {
+				const port = await listenOn(server, randomInt(APP_PORT_MIN, APP_PORT_MAX + 1));
+				saveAppPort(port);
+				return port;
+			} catch {
+				// taken or blocked: draw another one
+			}
+		}
+		return listenOn(server, 0);
+	}
+	for (let attempt = 0; attempt <= APP_PORT_RETRIES; attempt++) {
+		try {
+			return await listenOn(server, saved);
+		} catch (err) {
+			if (err?.code !== "EADDRINUSE") break;
+			if (attempt < APP_PORT_RETRIES) await new Promise((resolve) => setTimeout(resolve, APP_PORT_RETRY_MS));
+		}
+	}
+	// Somebody else has it. Its page is never opened in our window: that would show it our storage. The address stays
+	// saved, so everything is back as soon as the port is free again.
+	console.warn("[LocalServer] The app's address is taken. Using another one until the next start.");
+	const port = await listenOn(server, 0);
+	win?.webContents?.once?.("did-finish-load", tellAddressTaken);
+	return port;
+}
+
+let localServerUrl = null; // promise, while the server is starting or running
+
+/** One server for the whole run: on macOS the window can be closed and opened again while the app goes on. */
 function startLocalServer() {
+	localServerUrl ??= openLocalServer().catch((err) => {
+		localServerUrl = null;
+		throw err;
+	});
+	return localServerUrl;
+}
+
+function openLocalServer() {
 	return new Promise((resolve, reject) => {
 		const server = http.createServer((req, res) => {
 			try {
@@ -452,8 +557,10 @@ function startLocalServer() {
 
 				const content = fs.readFileSync(filePath);
 				// No CORS header: the app loads its own files same-origin; other sites must not read them
+				// The address stays the same after an update, so an old copy of a page must not be used again
 				res.writeHead(200, {
-					"Content-Type": contentType
+					"Content-Type": contentType,
+					"Cache-Control": "no-cache"
 				});
 				res.end(content);
 			} catch {
@@ -462,12 +569,11 @@ function startLocalServer() {
 			}
 		});
 
-		// Loopback only: other devices on the same network cannot reach this server
-		server.listen(0, "127.0.0.1", () => {
-			localServerPort = server.address().port;
+		takeAppPort(server).then((port) => {
+			localServerPort = port;
+			server.on("error", (err) => console.error("[LocalServer]", err?.message));
 			resolve(`http://127.0.0.1:${localServerPort}`);
-		});
-		server.on("error", reject);
+		}, reject);
 	});
 }
 
@@ -960,11 +1066,11 @@ function isAuthPopupHost(hostname) {
 	return AUTH_POPUP_HOSTS.has(host) || AUTH_POPUP_HOST_SUFFIXES.some((suffix) => host.endsWith(suffix));
 }
 
-// https anywhere; plain http only to this computer's own loopback address (the app's local server, dev server)
-const LOOPBACK_POPUP_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+// https anywhere; plain http only to our own server (or the dev server). Not to other local ports: when another
+// program has taken this installation's address, a popup there could read the app's storage.
 function isSafePopupUrl(parsed) {
 	if (parsed.protocol === "https:") return true;
-	return parsed.protocol === "http:" && LOOPBACK_POPUP_HOSTS.has(String(parsed.hostname || "").toLowerCase());
+	return parsed.protocol === "http:" && isAppPageUrl(parsed.href);
 }
 
 const POPUP_WEB_PREFERENCES = {
